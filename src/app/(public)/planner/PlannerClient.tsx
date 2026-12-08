@@ -9,6 +9,7 @@ import { useCart } from "@/context/CartContext";
 import type { BestFitCandidate } from "@/lib/tile-planner";
 import {
   findBestFitTiles,
+  maxCurveDepth,
   minimizeWaste,
   parseDimensions,
   planRoom,
@@ -83,7 +84,7 @@ export function PlannerClient({
   const [notchHeight, setNotchHeight] = useState(4);
   const [notchCorner, setNotchCorner] = useState<NotchCorner>("NW");
   const [curveDepth, setCurveDepth] = useState(3);
-  const [curveSide, setCurveSide] = useState<CurveSide>("N");
+  const [curveSides, setCurveSides] = useState<CurveSide[]>(["N"]);
   const [groutMm, setGroutMm] = useState(2);
   const [pattern, setPattern] = useState<Pattern>("straight");
   const [rotate, setRotate] = useState(false);
@@ -134,7 +135,7 @@ export function PlannerClient({
       notchHeight: Number.isFinite(notchHeight) ? notchHeight : 0,
       notchCorner,
       curveDepth: Number.isFinite(curveDepth) ? curveDepth : 0,
-      curveSide,
+      curveSides,
       groutMm: safeGroutMm,
       pattern,
       rotate: canRotate && rotate,
@@ -153,7 +154,7 @@ export function PlannerClient({
     notchHeight,
     notchCorner,
     curveDepth,
-    curveSide,
+    curveSides,
     safeGroutMm,
     pattern,
     rotate,
@@ -203,6 +204,20 @@ export function PlannerClient({
       setBreakageBuffer(next === "curved" ? 0.15 : 0.05);
     }
   }, []);
+
+  const handleToggleCurveSide = useCallback(
+    (side: CurveSide) => {
+      const exists = curveSides.includes(side);
+      if (exists && curveSides.length <= 1) return;
+      const nextSides = exists ? curveSides.filter((s) => s !== side) : [...curveSides, side];
+      setCurveSides(nextSides);
+      const limit = maxCurveDepth(roomWidth, roomHeight, nextSides);
+      if (limit > 0 && curveDepth > limit) {
+        setCurveDepth(Math.max(0.1, Math.floor(limit * 100) / 100));
+      }
+    },
+    [curveSides, curveDepth, roomWidth, roomHeight]
+  );
 
   const handleBuffer = useCallback((next: number) => {
     bufferTouchedRef.current = true;
@@ -331,7 +346,7 @@ export function PlannerClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     plannerInput?.curveDepth,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    plannerInput?.curveSide,
+    plannerInput?.curveSides?.join(","),
   ]);
 
   const bestFitBaseCandidates = useMemo(() => {
@@ -441,7 +456,7 @@ export function PlannerClient({
                   notchHeight={notchHeight}
                   notchCorner={notchCorner}
                   curveDepth={curveDepth}
-                  curveSide={curveSide}
+                  curveSides={curveSides}
                   groutMm={groutMm}
                   pattern={pattern}
                   rotate={canRotate && rotate}
@@ -459,7 +474,7 @@ export function PlannerClient({
                   onNotchHeight={setNotchHeight}
                   onNotchCorner={setNotchCorner}
                   onCurveDepth={setCurveDepth}
-                  onCurveSide={setCurveSide}
+                  onToggleCurveSide={handleToggleCurveSide}
                   onGrout={setGroutMm}
                   onPattern={setPattern}
                   onRotate={setRotate}

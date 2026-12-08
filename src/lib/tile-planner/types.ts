@@ -5,8 +5,8 @@ export type NotchCorner = "NW" | "NE" | "SW" | "SE";
 export type CurveSide = "N" | "S" | "E" | "W";
 
 export type RoomCurve = {
-  side: CurveSide;
-  /** Depth (sagitta) of the circular arc in mm: 0 < depth <= min(span/2, otherDim). */
+  sides: CurveSide[];
+  /** Shared depth (sagitta) of each curved wall in mm. */
   depth: number;
 };
 
@@ -66,7 +66,7 @@ export type PlannerInput = {
   notchHeight: number;
   notchCorner: NotchCorner;
   curveDepth?: number;
-  curveSide?: CurveSide;
+  curveSides?: CurveSide[];
   groutMm: number;
   pattern: Pattern;
   rotate: boolean;

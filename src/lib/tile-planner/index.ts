@@ -1,13 +1,14 @@
 import { computeFromMm } from "./compute";
+import { maxCurveDepth } from "./geometry";
 import { toMm } from "./units";
-import type { PlanOutput, PlannerInput, RoomMm } from "./types";
+import type { CurveSide, PlanOutput, PlannerInput, RoomMm } from "./types";
 
 export { MAX_BREAKAGE_BUFFER } from "./compute";
 export { parseDimensions, productHasParsableSize } from "./parseDimensions";
 export { minimizeWaste } from "./optimize";
 export { findBestFitTiles } from "./bestFit";
 export { mm2ToSqft, tileAreaSqft, toMm } from "./units";
-export { polygonToPath, roomPolygon } from "./geometry";
+export { maxCurveDepth, polygonToPath, roomPolygon } from "./geometry";
 export type { BestFitCandidate } from "./bestFit";
 export type {
   CurveSide,
@@ -37,17 +38,28 @@ function buildRoom(input: PlannerInput): { room: RoomMm } | { error: string } {
   }
 
   if (input.shape === "curved") {
-    const side = input.curveSide ?? "N";
+    const rawSides: CurveSide[] =
+      input.curveSides && input.curveSides.length > 0
+        ? Array.from(new Set(input.curveSides))
+        : ["N"];
     const depth = toMm(input.curveDepth ?? 0, input.unit);
     if (!Number.isFinite(depth) || depth < 1) {
       return { error: "Enter a curve depth greater than zero." };
     }
-    const span = side === "N" || side === "S" ? width : height;
-    const depthLimit = side === "N" || side === "S" ? height : width;
-    if (depth > span / 2 + 0.5) {
-      return { error: "Curve depth cannot exceed half the curved wall's span (semicircle max)." };
-    }
-    if (depth > depthLimit + 0.5) {
+    const limit = maxCurveDepth(width, height, rawSides);
+    if (depth > limit + 0.5) {
+      const minHalfSpan = Math.min(
+        ...rawSides.map((s) => (s === "N" || s === "S" ? width : height) / 2)
+      );
+      if (depth > minHalfSpan + 0.5) {
+        return { error: "Curve depth cannot exceed half the curved wall's span (semicircle max)." };
+      }
+      if (
+        (rawSides.includes("N") && rawSides.includes("S") && depth > height / 2 + 0.5) ||
+        (rawSides.includes("E") && rawSides.includes("W") && depth > width / 2 + 0.5)
+      ) {
+        return { error: "Curve depth cannot exceed half the room size when opposite walls are curved." };
+      }
       return { error: "Curve depth cannot exceed the overall room size." };
     }
     return {
@@ -55,7 +67,7 @@ function buildRoom(input: PlannerInput): { room: RoomMm } | { error: string } {
         width,
         height,
         notch: null,
-        curve: { side, depth: Math.min(depth, span / 2, depthLimit) },
+        curve: { sides: rawSides, depth: Math.min(depth, limit) },
       },
     };
   }

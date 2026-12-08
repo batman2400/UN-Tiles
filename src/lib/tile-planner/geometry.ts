@@ -11,68 +11,230 @@ interface CurveArcParams {
   radius: number;
   cx: number;
   cy: number;
-  straightRect: Rect | null;
   arcBandRect: Rect;
 }
 
-function curveArcParams(room: RoomMm): CurveArcParams | null {
-  if (!room.curve || room.curve.depth <= 0) return null;
-  const { side } = room.curve;
+export function maxCurveDepth(width: number, height: number, sides: CurveSide[]): number {
+  if (
+    sides.length === 0 ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return 0;
+  }
+
+  let limit = Infinity;
+  for (const side of sides) {
+    const span = side === "N" || side === "S" ? width : height;
+    const depthLimit = side === "N" || side === "S" ? height : width;
+    limit = Math.min(limit, span / 2, depthLimit);
+  }
+  if (sides.includes("N") && sides.includes("S")) {
+    limit = Math.min(limit, height / 2);
+  }
+  if (sides.includes("E") && sides.includes("W")) {
+    limit = Math.min(limit, width / 2);
+  }
+
+  return Number.isFinite(limit) ? Math.max(0, limit) : 0;
+}
+
+function curveArcsParams(room: RoomMm): CurveArcParams[] {
+  if (!room.curve || room.curve.sides.length === 0 || room.curve.depth <= 0) return [];
+  const sides = Array.from(new Set(room.curve.sides));
+  const limit = maxCurveDepth(room.width, room.height, sides);
+  const d = Math.min(room.curve.depth, limit);
+  if (d <= 0) return [];
+
   const W = room.width;
   const H = room.height;
-  const span = side === "N" || side === "S" ? W : H;
-  const depthLimit = side === "N" || side === "S" ? H : W;
-  const d = Math.min(room.curve.depth, span / 2, depthLimit);
-  if (d <= 0 || span <= 0) return null;
 
-  const radius = (d * d + (span / 2) ** 2) / (2 * d);
+  return sides.map((side) => {
+    const span = side === "N" || side === "S" ? W : H;
+    const radius = (d * d + (span / 2) ** 2) / (2 * d);
 
-  switch (side) {
-    case "N":
-      return {
-        side,
-        depth: d,
-        span,
-        radius,
-        cx: W / 2,
-        cy: radius,
-        straightRect: H > d ? { x: 0, y: d, w: W, h: H - d } : null,
-        arcBandRect: { x: 0, y: 0, w: W, h: d },
-      };
-    case "S":
-      return {
-        side,
-        depth: d,
-        span,
-        radius,
-        cx: W / 2,
-        cy: H - radius,
-        straightRect: H > d ? { x: 0, y: 0, w: W, h: H - d } : null,
-        arcBandRect: { x: 0, y: H - d, w: W, h: d },
-      };
-    case "W":
-      return {
-        side,
-        depth: d,
-        span,
-        radius,
-        cx: radius,
-        cy: H / 2,
-        straightRect: W > d ? { x: d, y: 0, w: W - d, h: H } : null,
-        arcBandRect: { x: 0, y: 0, w: d, h: H },
-      };
-    case "E":
-      return {
-        side,
-        depth: d,
-        span,
-        radius,
-        cx: W - radius,
-        cy: H / 2,
-        straightRect: W > d ? { x: 0, y: 0, w: W - d, h: H } : null,
-        arcBandRect: { x: W - d, y: 0, w: d, h: H },
-      };
+    switch (side) {
+      case "N":
+        return { side, depth: d, span, radius, cx: W / 2, cy: radius, arcBandRect: { x: 0, y: 0, w: W, h: d } };
+      case "S":
+        return { side, depth: d, span, radius, cx: W / 2, cy: H - radius, arcBandRect: { x: 0, y: H - d, w: W, h: d } };
+      case "W":
+        return { side, depth: d, span, radius, cx: radius, cy: H / 2, arcBandRect: { x: 0, y: 0, w: d, h: H } };
+      case "E":
+        return { side, depth: d, span, radius, cx: W - radius, cy: H / 2, arcBandRect: { x: W - d, y: 0, w: d, h: H } };
+    }
+  });
+}
+
+function hasNonOverlappingCurves(arcs: CurveArcParams[]): boolean {
+  if (arcs.length <= 1) return true;
+  if (arcs.length > 2) return false;
+  const [a, b] = arcs;
+  return (
+    (a.side === "N" && b.side === "S") ||
+    (a.side === "S" && b.side === "N") ||
+    (a.side === "E" && b.side === "W") ||
+    (a.side === "W" && b.side === "E")
+  );
+}
+
+function clipHalfPlane(
+  poly: Point[],
+  isInside: (p: Point) => boolean,
+  intersect: (a: Point, b: Point) => Point
+): Point[] {
+  if (poly.length === 0) return [];
+  const out: Point[] = [];
+  let prev = poly[poly.length - 1];
+  let prevIn = isInside(prev);
+
+  for (const curr of poly) {
+    const currIn = isInside(curr);
+    if (currIn) {
+      if (!prevIn) out.push(intersect(prev, curr));
+      out.push(curr);
+    } else if (prevIn) {
+      out.push(intersect(prev, curr));
+    }
+    prev = curr;
+    prevIn = currIn;
   }
+
+  return out;
+}
+
+function clipConvexPolygon(subject: Point[], clip: Point[]): Point[] {
+  let output = subject;
+  for (let i = 0; i < clip.length; i++) {
+    if (output.length < 3) return [];
+    const a = clip[i];
+    const b = clip[(i + 1) % clip.length];
+    const abx = a.x - b.x;
+    const aby = a.y - b.y;
+    // Clockwise polygon in screen coordinates (+x right, +y down): interior is >= 0
+    const isInside = (p: Point) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= -1e-7;
+    const intersect = (p1: Point, p2: Point): Point => {
+      const denom = (p1.x - p2.x) * aby - (p1.y - p2.y) * abx;
+      if (Math.abs(denom) < 1e-12) return p1;
+      const t = ((p1.x - a.x) * aby - (p1.y - a.y) * abx) / denom;
+      return { x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y) };
+    };
+    output = clipHalfPlane(output, isInside, intersect);
+  }
+  return output;
+}
+
+function clipPolygonToRect(poly: Point[], rect: Rect): Point[] {
+  const xMin = rect.x;
+  const xMax = rect.x + rect.w;
+  const yMin = rect.y;
+  const yMax = rect.y + rect.h;
+
+  let out = clipHalfPlane(
+    poly,
+    (p) => p.x >= xMin,
+    (a, b) => {
+      const dx = b.x - a.x;
+      const t = Math.abs(dx) < 1e-12 ? 0 : (xMin - a.x) / dx;
+      return { x: xMin, y: a.y + t * (b.y - a.y) };
+    }
+  );
+  out = clipHalfPlane(
+    out,
+    (p) => p.x <= xMax,
+    (a, b) => {
+      const dx = b.x - a.x;
+      const t = Math.abs(dx) < 1e-12 ? 0 : (xMax - a.x) / dx;
+      return { x: xMax, y: a.y + t * (b.y - a.y) };
+    }
+  );
+  out = clipHalfPlane(
+    out,
+    (p) => p.y >= yMin,
+    (a, b) => {
+      const dy = b.y - a.y;
+      const t = Math.abs(dy) < 1e-12 ? 0 : (yMin - a.y) / dy;
+      return { x: a.x + t * (b.x - a.x), y: yMin };
+    }
+  );
+  out = clipHalfPlane(
+    out,
+    (p) => p.y <= yMax,
+    (a, b) => {
+      const dy = b.y - a.y;
+      const t = Math.abs(dy) < 1e-12 ? 0 : (yMax - a.y) / dy;
+      return { x: a.x + t * (b.x - a.x), y: yMax };
+    }
+  );
+  return out;
+}
+
+function polygonArea(pts: Point[]): number {
+  if (pts.length < 3) return 0;
+  let sum = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) * 0.5;
+}
+
+const curvedPolyCache = new WeakMap<RoomMm, Point[]>();
+
+function singleSideCurvePolygon(W: number, H: number, arc: CurveArcParams): Point[] {
+  const halfAngle = Math.asin(Math.min(1, arc.span / 2 / arc.radius));
+  const peakAngle =
+    arc.side === "N"
+      ? -Math.PI / 2
+      : arc.side === "E"
+        ? 0
+        : arc.side === "S"
+          ? Math.PI / 2
+          : Math.PI;
+  const startAngle = peakAngle - halfAngle;
+  const endAngle = peakAngle + halfAngle;
+
+  let startPt: Point;
+  let endPt: Point;
+  let tailPts: Point[];
+
+  switch (arc.side) {
+    case "N":
+      startPt = { x: 0, y: arc.depth };
+      endPt = { x: W, y: arc.depth };
+      tailPts = H > arc.depth ? [{ x: W, y: H }, { x: 0, y: H }] : [];
+      break;
+    case "E":
+      startPt = { x: W - arc.depth, y: 0 };
+      endPt = { x: W - arc.depth, y: H };
+      tailPts = W > arc.depth ? [{ x: 0, y: H }, { x: 0, y: 0 }] : [];
+      break;
+    case "S":
+      startPt = { x: W, y: H - arc.depth };
+      endPt = { x: 0, y: H - arc.depth };
+      tailPts = H > arc.depth ? [{ x: 0, y: 0 }, { x: W, y: 0 }] : [];
+      break;
+    case "W":
+      startPt = { x: arc.depth, y: H };
+      endPt = { x: arc.depth, y: 0 };
+      tailPts = W > arc.depth ? [{ x: W, y: 0 }, { x: W, y: H }] : [];
+      break;
+  }
+
+  const pts: Point[] = [startPt];
+  for (let i = 1; i < CURVE_ARC_SEGMENTS; i++) {
+    const t = i / CURVE_ARC_SEGMENTS;
+    const angle = startAngle + (endAngle - startAngle) * t;
+    pts.push({
+      x: arc.cx + arc.radius * Math.cos(angle),
+      y: arc.cy + arc.radius * Math.sin(angle),
+    });
+  }
+  pts.push(endPt, ...tailPts);
+  return pts;
 }
 
 function isPointInCurvedRoom(x: number, y: number, arc: CurveArcParams, room: RoomMm): boolean {
@@ -207,12 +369,19 @@ export function notchRect(room: RoomMm): Rect | null {
 }
 
 export function roomAreaMm2(room: RoomMm): number {
-  const arc = curveArcParams(room);
-  if (arc) {
-    const straightArea = arc.straightRect ? rectArea(arc.straightRect) : 0;
-    const halfAngle = Math.asin(Math.min(1, arc.span / 2 / arc.radius));
-    const segmentArea = arc.radius * arc.radius * halfAngle - (arc.span / 2) * (arc.radius - arc.depth);
-    return straightArea + segmentArea;
+  const arcs = curveArcsParams(room);
+  if (arcs.length > 0) {
+    if (hasNonOverlappingCurves(arcs)) {
+      let area = room.width * room.height;
+      for (const arc of arcs) {
+        const halfAngle = Math.asin(Math.min(1, arc.span / 2 / arc.radius));
+        const segmentArea = arc.radius * arc.radius * halfAngle - (arc.span / 2) * (arc.radius - arc.depth);
+        const cutoutArea = arc.span * arc.depth - segmentArea;
+        area -= cutoutArea;
+      }
+      return Math.max(0, area);
+    }
+    return polygonArea(roomPolygon(room));
   }
 
   const full = room.width * room.height;
@@ -228,13 +397,16 @@ export function isTileFullyInRoom(tile: Rect, room: RoomMm): boolean {
   const notch = notchRect(room);
   if (notch && rectsOverlap(tile, notch)) return false;
 
-  const arc = curveArcParams(room);
-  if (arc) {
-    return (
-      isPointInCurvedRoom(tile.x, tile.y, arc, room) &&
-      isPointInCurvedRoom(tile.x + tile.w, tile.y, arc, room) &&
-      isPointInCurvedRoom(tile.x, tile.y + tile.h, arc, room) &&
-      isPointInCurvedRoom(tile.x + tile.w, tile.y + tile.h, arc, room)
+  const arcs = curveArcsParams(room);
+  if (arcs.length > 0) {
+    const corners: [number, number][] = [
+      [tile.x, tile.y],
+      [tile.x + tile.w, tile.y],
+      [tile.x, tile.y + tile.h],
+      [tile.x + tile.w, tile.y + tile.h],
+    ];
+    return arcs.every((arc) =>
+      corners.every(([px, py]) => isPointInCurvedRoom(px, py, arc, room))
     );
   }
 
@@ -287,36 +459,54 @@ export function clipTileToRoom(
   const clipped = intersectRects(tile, boundingRect(room));
   if (!clipped) return null;
 
-  const arc = curveArcParams(room);
-  if (arc) {
-    const inStraight = arc.straightRect ? intersectRects(clipped, arc.straightRect) : null;
-    const inArc = intersectRects(clipped, arc.arcBandRect);
-    if (!inArc) {
+  const arcs = curveArcsParams(room);
+  if (arcs.length > 0) {
+    const corners: [number, number][] = [
+      [clipped.x, clipped.y],
+      [clipped.x + clipped.w, clipped.y],
+      [clipped.x, clipped.y + clipped.h],
+      [clipped.x + clipped.w, clipped.y + clipped.h],
+    ];
+
+    // Fast path 1: all 4 corners inside every curve -> pure rect (full or straight-wall cut)
+    if (arcs.every((arc) => corners.every(([px, py]) => isPointInCurvedRoom(px, py, arc, room)))) {
       return { used: clipped, usedArea: rectArea(clipped) };
     }
 
-    const r2 = arc.radius * arc.radius;
-    const fx = Math.abs(inArc.x - arc.cx) > Math.abs(inArc.x + inArc.w - arc.cx) ? inArc.x : inArc.x + inArc.w;
-    const fy = Math.abs(inArc.y - arc.cy) > Math.abs(inArc.y + inArc.h - arc.cy) ? inArc.y : inArc.y + inArc.h;
-    const maxDist2 = (fx - arc.cx) ** 2 + (fy - arc.cy) ** 2;
-
-    const nearX = Math.max(inArc.x, Math.min(arc.cx, inArc.x + inArc.w));
-    const nearY = Math.max(inArc.y, Math.min(arc.cy, inArc.y + inArc.h));
-    const minDist2 = (nearX - arc.cx) ** 2 + (nearY - arc.cy) ** 2;
-
-    let arcArea: number;
-    if (maxDist2 <= r2 + EPSILON) {
-      arcArea = rectArea(inArc);
-    } else if (minDist2 >= r2) {
-      arcArea = 0;
-    } else {
-      arcArea = arcBandIntersectionArea(inArc, arc);
+    // Fast path 2: completely outside any curve's circle inside its arc band
+    for (const arc of arcs) {
+      const b = arc.arcBandRect;
+      const insideBand =
+        clipped.x >= b.x - EPSILON &&
+        clipped.x + clipped.w <= b.x + b.w + EPSILON &&
+        clipped.y >= b.y - EPSILON &&
+        clipped.y + clipped.h <= b.y + b.h + EPSILON;
+      if (insideBand) {
+        const nearX = Math.max(clipped.x, Math.min(arc.cx, clipped.x + clipped.w));
+        const nearY = Math.max(clipped.y, Math.min(arc.cy, clipped.y + clipped.h));
+        if ((nearX - arc.cx) ** 2 + (nearY - arc.cy) ** 2 >= arc.radius * arc.radius) {
+          return null;
+        }
+      }
     }
 
-    const usedArea = (inStraight ? rectArea(inStraight) : 0) + arcArea;
+    let usedArea: number;
+    if (hasNonOverlappingCurves(arcs)) {
+      let area = rectArea(clipped);
+      for (const arc of arcs) {
+        const inArc = intersectRects(clipped, arc.arcBandRect);
+        if (inArc) {
+          area -= rectArea(inArc) - arcBandIntersectionArea(inArc, arc);
+        }
+      }
+      usedArea = Math.max(0, area);
+    } else {
+      usedArea = polygonArea(clipPolygonToRect(roomPolygon(room), clipped));
+    }
+
     if (usedArea <= AREA_EPSILON) return null;
 
-    const touchesCurve = arcArea < rectArea(inArc) - AREA_EPSILON;
+    const touchesCurve = usedArea < rectArea(clipped) - AREA_EPSILON;
     return { used: touchesCurve ? null : clipped, usedArea };
   }
 
@@ -340,58 +530,17 @@ export function roomPolygon(room: RoomMm): Point[] {
   const W = room.width;
   const H = room.height;
 
-  const arc = curveArcParams(room);
-  if (arc) {
-    const halfAngle = Math.asin(Math.min(1, arc.span / 2 / arc.radius));
-    const peakAngle =
-      arc.side === "N"
-        ? -Math.PI / 2
-        : arc.side === "E"
-          ? 0
-          : arc.side === "S"
-            ? Math.PI / 2
-            : Math.PI;
-    const startAngle = peakAngle - halfAngle;
-    const endAngle = peakAngle + halfAngle;
+  const arcs = curveArcsParams(room);
+  if (arcs.length > 0) {
+    const cached = curvedPolyCache.get(room);
+    if (cached) return cached;
 
-    let startPt: Point;
-    let endPt: Point;
-    let tailPts: Point[];
-
-    switch (arc.side) {
-      case "N":
-        startPt = { x: 0, y: arc.depth };
-        endPt = { x: W, y: arc.depth };
-        tailPts = H > arc.depth ? [{ x: W, y: H }, { x: 0, y: H }] : [];
-        break;
-      case "E":
-        startPt = { x: W - arc.depth, y: 0 };
-        endPt = { x: W - arc.depth, y: H };
-        tailPts = W > arc.depth ? [{ x: 0, y: H }, { x: 0, y: 0 }] : [];
-        break;
-      case "S":
-        startPt = { x: W, y: H - arc.depth };
-        endPt = { x: 0, y: H - arc.depth };
-        tailPts = H > arc.depth ? [{ x: 0, y: 0 }, { x: W, y: 0 }] : [];
-        break;
-      case "W":
-        startPt = { x: arc.depth, y: H };
-        endPt = { x: arc.depth, y: 0 };
-        tailPts = W > arc.depth ? [{ x: W, y: 0 }, { x: W, y: H }] : [];
-        break;
+    let poly = singleSideCurvePolygon(W, H, arcs[0]);
+    for (let i = 1; i < arcs.length; i++) {
+      poly = clipConvexPolygon(poly, singleSideCurvePolygon(W, H, arcs[i]));
     }
-
-    const pts: Point[] = [startPt];
-    for (let i = 1; i < CURVE_ARC_SEGMENTS; i++) {
-      const t = i / CURVE_ARC_SEGMENTS;
-      const angle = startAngle + (endAngle - startAngle) * t;
-      pts.push({
-        x: arc.cx + arc.radius * Math.cos(angle),
-        y: arc.cy + arc.radius * Math.sin(angle),
-      });
-    }
-    pts.push(endPt, ...tailPts);
-    return pts;
+    curvedPolyCache.set(room, poly);
+    return poly;
   }
 
   if (!room.notch) {

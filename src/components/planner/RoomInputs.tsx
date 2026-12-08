@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
 import type { CurveSide, LengthUnit, NotchCorner, Pattern, RoomShape } from "@/lib/tile-planner";
-import { polygonToPath, roomPolygon } from "@/lib/tile-planner";
+import { maxCurveDepth, polygonToPath, roomPolygon } from "@/lib/tile-planner";
 
 const FIELD =
   "w-full min-h-11 px-3 py-2 bg-white text-sm text-zinc-900 rounded-xl outline-none border border-gray-200 focus:border-accent focus:ring-1 focus:ring-accent/20";
@@ -98,7 +98,7 @@ function RoomSilhouette({
   notchHeight,
   notchCorner,
   curveDepth,
-  curveSide,
+  curveSides,
 }: {
   shape: RoomShape;
   width: number;
@@ -107,7 +107,7 @@ function RoomSilhouette({
   notchHeight: number;
   notchCorner: NotchCorner;
   curveDepth: number;
-  curveSide: CurveSide;
+  curveSides: CurveSide[];
 }) {
   const validBase = Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0;
   const w = validBase ? width : 10;
@@ -121,9 +121,8 @@ function RoomSilhouette({
       ? Math.min(notchHeight, h * 0.95)
       : 0.1;
 
-  const span = curveSide === "N" || curveSide === "S" ? w : h;
-  const depthLimit = curveSide === "N" || curveSide === "S" ? h : w;
-  const maxCurve = Math.min(span / 2, depthLimit);
+  const activeSides: CurveSide[] = curveSides.length > 0 ? curveSides : ["N"];
+  const maxCurve = maxCurveDepth(w, h, activeSides);
   const validCurve =
     shape !== "curved" ||
     (Number.isFinite(curveDepth) && curveDepth > 0 && curveDepth <= maxCurve + 0.01);
@@ -137,7 +136,7 @@ function RoomSilhouette({
     width: w,
     height: h,
     notch: shape === "l-shape" ? { width: nW, height: nH, corner: notchCorner } : null,
-    curve: shape === "curved" ? { side: curveSide, depth: safeDepth } : null,
+    curve: shape === "curved" ? { sides: activeSides, depth: safeDepth } : null,
   };
   const d = polygonToPath(roomPolygon(room));
   const pad = Math.max(w, h) * 0.08;
@@ -176,7 +175,7 @@ export function RoomInputs({
   notchHeight,
   notchCorner,
   curveDepth,
-  curveSide,
+  curveSides,
   groutMm,
   pattern,
   rotate,
@@ -194,7 +193,7 @@ export function RoomInputs({
   onNotchHeight,
   onNotchCorner,
   onCurveDepth,
-  onCurveSide,
+  onToggleCurveSide,
   onGrout,
   onPattern,
   onRotate,
@@ -213,7 +212,7 @@ export function RoomInputs({
   notchHeight: number;
   notchCorner: NotchCorner;
   curveDepth: number;
-  curveSide: CurveSide;
+  curveSides: CurveSide[];
   groutMm: number;
   pattern: Pattern;
   rotate: boolean;
@@ -231,7 +230,7 @@ export function RoomInputs({
   onNotchHeight: (n: number) => void;
   onNotchCorner: (c: NotchCorner) => void;
   onCurveDepth: (n: number) => void;
-  onCurveSide: (s: CurveSide) => void;
+  onToggleCurveSide: (s: CurveSide) => void;
   onGrout: (n: number) => void;
   onPattern: (p: Pattern) => void;
   onRotate: (v: boolean) => void;
@@ -248,13 +247,19 @@ export function RoomInputs({
   const maxX = Math.max(0, Math.round(safePitchX) - 1);
   const maxY = Math.max(0, Math.round(safePitchY) - 1);
 
-  const curveSpan = curveSide === "N" || curveSide === "S" ? roomWidth : roomHeight;
-  const curveDepthLimit = curveSide === "N" || curveSide === "S" ? roomHeight : roomWidth;
-  const maxCurveDepthRaw =
-    Number.isFinite(curveSpan) && Number.isFinite(curveDepthLimit)
-      ? Math.min(curveSpan / 2, curveDepthLimit)
-      : 0;
+  const activeCurveSides: CurveSide[] = curveSides.length > 0 ? curveSides : ["N"];
+  const maxCurveDepthRaw = maxCurveDepth(roomWidth, roomHeight, activeCurveSides);
   const maxCurveDepthLabel = Math.max(0, Math.round(maxCurveDepthRaw * 100) / 100);
+  const isOppositePair =
+    activeCurveSides.length === 2 &&
+    ((activeCurveSides.includes("N") && activeCurveSides.includes("S")) ||
+      (activeCurveSides.includes("E") && activeCurveSides.includes("W")));
+  const curveHelperSuffix =
+    activeCurveSides.length === 1
+      ? " (semicircle)"
+      : isOppositePair
+        ? " (capsule / circle)"
+        : "";
 
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -368,30 +373,37 @@ export function RoomInputs({
               />
               {maxCurveDepthLabel > 0 && (
                 <p className="text-[11px] text-gray-500 mt-1">
-                  Up to {maxCurveDepthLabel} {unitLabel} (semicircle)
+                  Up to {maxCurveDepthLabel} {unitLabel}
+                  {curveHelperSuffix}
                 </p>
               )}
             </div>
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
-                Curved wall
-              </p>
+              <div className="flex items-center justify-between mb-1.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                  Curved walls
+                </p>
+                <span className="text-[10px] text-gray-500">Select 1–4</span>
+              </div>
               <div className="grid grid-cols-4 gap-1">
-                {CURVE_SIDES.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    aria-pressed={curveSide === s.id}
-                    onClick={() => onCurveSide(s.id)}
-                    className={`min-h-9 text-[11px] font-bold rounded-lg border transition-colors ${
-                      curveSide === s.id
-                        ? "bg-zinc-900 text-white border-zinc-900"
-                        : "bg-white text-gray-600 border-gray-200 hover:border-amber-700/40"
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
+                {CURVE_SIDES.map((s) => {
+                  const active = activeCurveSides.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onToggleCurveSide(s.id)}
+                      className={`min-h-9 text-[11px] font-bold rounded-lg border transition-colors ${
+                        active
+                          ? "bg-zinc-900 text-white border-zinc-900"
+                          : "bg-white text-gray-600 border-gray-200 hover:border-amber-700/40"
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </>
@@ -406,7 +418,7 @@ export function RoomInputs({
             notchHeight={notchHeight}
             notchCorner={notchCorner}
             curveDepth={curveDepth}
-            curveSide={curveSide}
+            curveSides={activeCurveSides}
           />
         </div>
       </section>

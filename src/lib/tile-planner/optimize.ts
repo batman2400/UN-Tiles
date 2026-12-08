@@ -69,15 +69,19 @@ export function minimizeWaste(params: MinimizeWasteParams): PlannerResult {
     const pitchX = tileW + grout;
     const pitchY = tileH + grout;
     const curve = params.room.curve;
+    const hasHorizCurve = curve ? curve.sides.some((s) => s === "N" || s === "S") : false;
+    const hasVertCurve = curve ? curve.sides.some((s) => s === "W" || s === "E") : false;
     const extraX = curve
-      ? curve.side === "N" || curve.side === "S"
-        ? [params.room.width / 2, (params.room.width - tileW) / 2]
-        : [curve.depth, params.room.width - curve.depth]
+      ? [
+          ...(hasHorizCurve ? [params.room.width / 2, (params.room.width - tileW) / 2] : []),
+          ...(hasVertCurve ? [curve.depth, params.room.width - curve.depth] : []),
+        ]
       : undefined;
     const extraY = curve
-      ? curve.side === "W" || curve.side === "E"
-        ? [params.room.height / 2, (params.room.height - tileH) / 2]
-        : [curve.depth, params.room.height - curve.depth]
+      ? [
+          ...(hasVertCurve ? [params.room.height / 2, (params.room.height - tileH) / 2] : []),
+          ...(hasHorizCurve ? [curve.depth, params.room.height - curve.depth] : []),
+        ]
       : undefined;
     const xs = candidateOffsets(pitchX, params.room.width, params.room.notch?.width, extraX);
     const ys = candidateOffsets(pitchY, params.room.height, params.room.notch?.height, extraY);

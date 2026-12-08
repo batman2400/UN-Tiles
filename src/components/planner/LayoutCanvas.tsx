@@ -205,29 +205,37 @@ export function LayoutCanvas({
             </text>
           )}
 
-          {room.curve && (() => {
-            const { side, depth } = room.curve;
-            const x1 = side === "W" ? depth : side === "E" ? room.width - depth : 0;
-            const y1 = side === "N" ? depth : side === "S" ? room.height - depth : 0;
-            const x2 = side === "W" ? depth : side === "E" ? room.width - depth : room.width;
-            const y2 = side === "N" ? depth : side === "S" ? room.height - depth : room.height;
-            const labelX =
-              side === "W" ? depth * 0.55 : side === "E" ? room.width - depth * 0.55 : room.width / 2;
-            const labelY =
-              side === "N" ? depth * 0.55 : side === "S" ? room.height - depth * 0.55 : room.height / 2;
+          {room.curve && room.curve.sides.length > 0 && (() => {
+            const { sides, depth } = room.curve;
             const dash = Math.max(4, maxDim * 0.012);
+            const primary = sides[0];
+            const labelX =
+              primary === "W" ? depth * 0.55 : primary === "E" ? room.width - depth * 0.55 : room.width / 2;
+            const labelY =
+              primary === "N" ? depth * 0.55 : primary === "S" ? room.height - depth * 0.55 : room.height / 2;
             return (
               <g>
-                <line
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke="#78716c"
-                  strokeOpacity="0.4"
-                  strokeWidth={Math.max(1.5, pad * 0.08)}
-                  strokeDasharray={`${dash} ${dash}`}
-                />
+                <g clipPath={`url(#${clipId})`}>
+                  {sides.map((side) => {
+                    const x1 = side === "W" ? depth : side === "E" ? room.width - depth : 0;
+                    const y1 = side === "N" ? depth : side === "S" ? room.height - depth : 0;
+                    const x2 = side === "W" ? depth : side === "E" ? room.width - depth : room.width;
+                    const y2 = side === "N" ? depth : side === "S" ? room.height - depth : room.height;
+                    return (
+                      <line
+                        key={side}
+                        x1={x1}
+                        y1={y1}
+                        x2={x2}
+                        y2={y2}
+                        stroke="#78716c"
+                        strokeOpacity="0.4"
+                        strokeWidth={Math.max(1.5, pad * 0.08)}
+                        strokeDasharray={`${dash} ${dash}`}
+                      />
+                    );
+                  })}
+                </g>
                 <text
                   x={labelX}
                   y={labelY}
