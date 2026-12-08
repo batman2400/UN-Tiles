@@ -4,60 +4,66 @@ import { getCatalogData } from "@/data/products";
 export const revalidate = 86400; // Cache sitemap for 24 hours
 
 const BASE_URL = "https://www.untiles.com";
+const STATIC_UPDATED_AT = new Date("2026-12-08");
+const LEGAL_UPDATED_AT = new Date("2026-10-12");
 
 /**
  * Core static routes with SEO-appropriate priorities and change frequencies.
  * These are always included regardless of database availability.
  */
 function getStaticRoutes(): MetadataRoute.Sitemap {
-  const now = new Date();
-
   return [
     {
       url: BASE_URL,
-      lastModified: now,
+      lastModified: STATIC_UPDATED_AT,
       changeFrequency: "daily",
       priority: 1.0,
     },
     {
       url: `${BASE_URL}/collections`,
-      lastModified: now,
+      lastModified: STATIC_UPDATED_AT,
       changeFrequency: "daily",
       priority: 0.95,
     },
     {
+      url: `${BASE_URL}/tile-prices-sri-lanka`,
+      lastModified: STATIC_UPDATED_AT,
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
       url: `${BASE_URL}/planner`,
-      lastModified: now,
+      lastModified: STATIC_UPDATED_AT,
       changeFrequency: "weekly",
       priority: 0.9,
     },
     {
       url: `${BASE_URL}/visual-search`,
-      lastModified: now,
+      lastModified: STATIC_UPDATED_AT,
       changeFrequency: "weekly",
       priority: 0.9,
     },
     {
       url: `${BASE_URL}/contact`,
-      lastModified: now,
-      changeFrequency: "weekly",
+      lastModified: STATIC_UPDATED_AT,
+      changeFrequency: "monthly",
       priority: 0.85,
     },
     {
       url: `${BASE_URL}/about`,
-      lastModified: now,
-      changeFrequency: "weekly",
+      lastModified: STATIC_UPDATED_AT,
+      changeFrequency: "monthly",
       priority: 0.85,
     },
     {
       url: `${BASE_URL}/privacy`,
-      lastModified: now,
+      lastModified: LEGAL_UPDATED_AT,
       changeFrequency: "yearly",
       priority: 0.3,
     },
     {
       url: `${BASE_URL}/terms`,
-      lastModified: now,
+      lastModified: LEGAL_UPDATED_AT,
       changeFrequency: "yearly",
       priority: 0.3,
     },
@@ -65,26 +71,25 @@ function getStaticRoutes(): MetadataRoute.Sitemap {
 }
 
 /**
- * Fetches all published products via the unified catalog layer.
- * Products are mapped to permanent canonical /collections/[id] URLs.
+ * Fetches all published categories and products via the unified catalog layer.
+ * Uses clean canonical category URLs and permanent /collections/[id] URLs.
  */
 async function getProductRoutes(): Promise<MetadataRoute.Sitemap> {
   try {
     const { allProducts, categories } = await getCatalogData();
-    const now = new Date();
+
+    const categoryEntries: MetadataRoute.Sitemap = (categories || []).map((cat) => ({
+      url: `${BASE_URL}/collections/category/${cat.slug}`,
+      lastModified: STATIC_UPDATED_AT,
+      changeFrequency: "weekly" as const,
+      priority: 0.9,
+    }));
 
     const productEntries: MetadataRoute.Sitemap = (allProducts || []).map((product) => ({
       url: `${BASE_URL}/collections/${product.id}`,
-      lastModified: now,
+      lastModified: STATIC_UPDATED_AT,
       changeFrequency: "weekly" as const,
       priority: 0.8,
-    }));
-
-    const categoryEntries: MetadataRoute.Sitemap = (categories || []).map((cat) => ({
-      url: `${BASE_URL}/collections?category=${cat.slug}`,
-      lastModified: now,
-      changeFrequency: "weekly" as const,
-      priority: 0.85,
     }));
 
     return [...categoryEntries, ...productEntries];

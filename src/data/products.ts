@@ -22,6 +22,8 @@ export type Product = ProductCard & {
   pricePerSqft: number;
   finish: string;
   stockSqft: number;
+  sku?: string;
+  application?: string;
 };
 
 export type CategoryCard = {
@@ -153,13 +155,13 @@ async function fetchLiveSupabaseCatalog(): Promise<RawCatalogPayload | null> {
         sku: row.sku,
         name: row.name,
         dimensions: row.dimensions,
-        pricePerSqFt: row.price_per_sqft,
+        pricePerSqFt: Number(row.price_per_sqft) || 0,
         image: row.image || DEFAULT_PRODUCT_IMAGE,
         categorySlug: row.category_slug,
-        featured: row.featured,
-        finish: row.finish,
-        application: row.application,
-        stockSqFt: row.stock_sqft,
+        featured: Boolean(row.featured),
+        finish: row.finish || "Matte",
+        application: row.application || "",
+        stockSqFt: Math.max(0, Number(row.stock_sqft) || 0),
       })),
     };
 
@@ -170,21 +172,28 @@ async function fetchLiveSupabaseCatalog(): Promise<RawCatalogPayload | null> {
   }
 }
 
-export async function getRawCatalogPayload(
+export async function getRawCatalogPayloadWithSource(
   options: CatalogLoadOptions = {}
-): Promise<RawCatalogPayload> {
+): Promise<{ payload: RawCatalogPayload; isFallback: boolean }> {
   const shouldUseRemote = options.remote ?? true;
 
   if (!shouldUseRemote) {
-    return FALLBACK_CATALOG;
+    return { payload: FALLBACK_CATALOG, isFallback: true };
   }
 
-  // Attempt to fetch from the live, dynamic PostgreSQL database.
   const liveCatalog = await fetchLiveSupabaseCatalog();
-  
-  // Safety Fallback Mechanism: If the live database is unreachable or returns an error,
-  // we gracefully degrade to the static seed file to ensure the application UI remains stable.
-  return liveCatalog ?? FALLBACK_CATALOG;
+  if (liveCatalog) {
+    return { payload: liveCatalog, isFallback: false };
+  }
+
+  return { payload: FALLBACK_CATALOG, isFallback: true };
+}
+
+export async function getRawCatalogPayload(
+  options: CatalogLoadOptions = {}
+): Promise<RawCatalogPayload> {
+  const { payload } = await getRawCatalogPayloadWithSource(options);
+  return payload;
 }
 
 function toCatalogViewModel(payload: RawCatalogPayload): CatalogViewModel {
@@ -202,9 +211,11 @@ function toCatalogViewModel(payload: RawCatalogPayload): CatalogViewModel {
       image: product.image || DEFAULT_PRODUCT_IMAGE,
       category: category?.name ?? humanizeSlug(product.categorySlug),
       categorySlug: product.categorySlug,
-      pricePerSqft: product.pricePerSqFt,
-      finish: product.finish,
-      stockSqft: product.stockSqFt,
+      pricePerSqft: Number(product.pricePerSqFt) || 0,
+      finish: product.finish || "Matte",
+      stockSqft: Math.max(0, Number(product.stockSqFt) || 0),
+      sku: product.sku || undefined,
+      application: product.application || undefined,
     };
   };
 

@@ -1,96 +1,65 @@
 import Image from "next/image";
 import Link from "next/link";
+import type { Metadata } from "next";
 import { Suspense } from "react";
-import { preload } from "react-dom";
 import { getCatalogData } from "@/data/products";
-import { ArrowRight, Shield, Truck, Award, Gem, Camera, Layers, Calculator } from "lucide-react";
+import { ArrowRight, Shield, Truck, Award, Gem, Calculator } from "lucide-react";
 import { AiFeatureIcon } from "@/components/ui/AiFeatureIcon";
 import { ParallaxLayer } from "@/components/ParallaxLayer";
 import { ScrollReveal } from "@/components/ScrollReveal";
 import { StatsCounter } from "@/components/StatsCounter";
 import { ProductCard } from "@/components/ProductCard";
 import { Hero10 } from "@/components/ui/hero-10";
+import {
+  buildPageMetadata,
+  BUSINESS_ADDRESS,
+  BUSINESS_HOURS_DISPLAY,
+  safeJsonLd,
+} from "@/lib/seo";
 
 export const revalidate = 86400; // Cache home page for 24 hours
 
-const faqItems = [
-  {
-    question: "Where can I buy tiles in Sri Lanka?",
-    answer:
-      "You can buy premium architectural tiles online at UN Tiles (untiles.com) or at our Colombo showroom located at No. 161/A, Polhengoda Road, Colombo 05. We stock porcelain floor tiles, wall tiles, pool tiles, and mosaics with fast islandwide delivery across Sri Lanka.",
-  },
-  {
-    question: "How do I use the AI Tiles Finder in Sri Lanka?",
-    answer:
-      "UN Tiles features Sri Lanka's #1 AI Tiles Finder at untiles.com/visual-search. Simply upload a photo of your room, an inspiration image from Pinterest/Instagram, or an existing tile swatch. Our visual AI instantly matches your image with available tiles in our catalog.",
-  },
-  {
-    question: "Can I purchase floor and wall tiles online in Sri Lanka with delivery?",
-    answer:
-      "Yes! You can browse our online collections with transparent per-sqft pricing in LKR, calculate the exact quantity you need with our Smart Tile Planner, and purchase securely online. We deliver directly to job sites and residences across all districts in Sri Lanka.",
-  },
-  {
-    question: "What are the tile prices in Sri Lanka per square foot?",
-    answer:
-      "Tile prices at UN Tiles start from competitive wholesale and retail rates in LKR per square foot, depending on the material, finish (polished, matte, rustic), and dimensions (e.g. 60x60 cm and 120x60 cm slabs). View our collections page for transparent, up-to-date pricing.",
-  },
-  {
-    question: "What types of tiles does UN Tiles offer?",
-    answer:
-      "We offer a wide range of premium architectural tiles including porcelain floor tiles, wall tiles, porcelain slabs, ceramic tiles, pool tiles, and vitrified tiles in various sizes and finishes — matte, glossy, rustic, and polished.",
-  },
-  {
-    question: "Where does UN Tiles source its products?",
-    answer:
-      "Our products are sourced from leading manufacturers across China, Vietnam, India, and Lanka Tiles (Sri Lanka), allowing us to offer diverse designs, finishes, sizes, and price points.",
-  },
-  {
-    question: "How do I calculate how many tiles I need for my room?",
-    answer:
-      "Use our free Smart Tile Planner tool at untiles.com/planner. Enter your room dimensions (supports rectangle and L-shaped layouts), select a tile, and the tool will calculate the exact quantity you need — including an automatic waste buffer.",
-  },
-  {
-    question: "Can I visit the UN Tiles showroom in Colombo?",
-    answer:
-      "Yes! Our showroom is located at No. 161/A, Polhengoda Road, Colombo 05. Walk-ins are welcome. You can also reach us online through our contact page.",
-  },
-];
+export const metadata: Metadata = buildPageMetadata({
+  title: "UN Tiles Sri Lanka | Buy Floor, Wall & Porcelain Tiles",
+  absoluteTitle: true,
+  description:
+    "UN Tiles (Unicorn Enterprises) is Sri Lanka's trusted tile importer and store since 2004. Buy porcelain floor tiles, wall tiles, mosaics, and pool tiles with transparent LKR per-sqft pricing (LKR 1,500–3,500/sq ft), Colombo 05 showroom, and islandwide delivery.",
+  path: "/",
+  keywords: [
+    "buy tiles in sri lanka",
+    "tile prices in sri lanka",
+    "un tiles",
+    "untiles",
+    "tiles showroom colombo",
+    "floor tiles sri lanka",
+    "wall tiles sri lanka",
+    "ai tiles finder sri lanka",
+    "smart tile planner sri lanka",
+  ],
+});
 
-const faqJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: faqItems.map((item) => ({
-    "@type": "Question",
-    name: item.question,
-    acceptedAnswer: {
-      "@type": "Answer",
-      text: item.answer,
-    },
-  })),
-};
+const LKR = new Intl.NumberFormat("en-LK", {
+  style: "currency",
+  currency: "LKR",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
 
 export default function Home() {
-  preload("/images/light_luxury_tiles.jpg", { as: "image", fetchPriority: "high" });
-
   return (
     <div className="flex flex-col min-h-screen bg-background">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-      />
-      
       {/* ══════ HERO SECTION (KEYWORD OPTIMIZED & READABLE) ══════ */}
       <Hero10
         eyebrowText="Sri Lanka's Trusted Tile Importer • Unicorn Enterprises Since 2004"
         title={"Buy Premium Tiles in Sri Lanka\nFloor, Wall & Porcelain Store"}
         primaryText="Buy Tiles Online"
         primaryHref="/collections"
-        studioText="Explore AI & Studio Tools"
+        studioText="Explore Design Tools"
         studioHref="#studio"
         usersText="20+ Years • 500+ Projects Completed in Sri Lanka"
       />
 
-      {/* ══════ TRUST BAR (INTERACTIVE & TOOL LINKED) ══════ */}
+      {/* ══════ TRUST BAR ══════ */}
       <section className="py-4 sm:py-5 border-b ghost-border bg-surface-container-low/40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-3 lg:gap-x-7 text-on-surface-variant">
           <div className="flex items-center gap-2 whitespace-nowrap">
@@ -108,20 +77,16 @@ export default function Home() {
             <span className="text-xs font-medium tracking-wide">Colombo 05 Showroom</span>
           </div>
           <div className="hidden lg:block w-[1px] h-3.5 bg-outline-variant/30" />
-          <Link
-            href="/visual-search"
-            className="flex items-center gap-2 text-xs font-semibold tracking-wide text-amber-800 hover:text-accent transition-colors group whitespace-nowrap"
-          >
-            <AiFeatureIcon className="w-4 h-4 text-accent group-hover:scale-110 transition-transform shrink-0" />
-            <span className="underline-offset-4 hover:underline">Sri Lanka&apos;s #1 AI Tile Finder</span>
-          </Link>
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <Gem className="w-4 h-4 text-accent flex-shrink-0" />
+            <span className="text-xs font-medium tracking-wide">20+ Years Experience</span>
+          </div>
           <div className="hidden lg:block w-[1px] h-3.5 bg-outline-variant/30" />
           <Link
-            href="/planner"
+            href="/tile-prices-sri-lanka"
             className="flex items-center gap-2 text-xs font-semibold tracking-wide text-on-surface hover:text-accent transition-colors group whitespace-nowrap"
           >
-            <Calculator className="w-4 h-4 text-accent group-hover:scale-110 transition-transform shrink-0" />
-            <span className="underline-offset-4 hover:underline">Smart 2D Tile Planner</span>
+            <span className="underline-offset-4 hover:underline">2026 LKR Price Guide</span>
           </Link>
         </div>
       </section>
@@ -137,19 +102,19 @@ export default function Home() {
             <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-14">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-accent/10 border border-accent/25 text-accent text-xs font-semibold uppercase tracking-widest mb-4">
                 <AiFeatureIcon className="w-3.5 h-3.5" />
-                <span>Next-Gen Tile Shopping Studio</span>
+                <span>Interactive Design Tools</span>
               </div>
               <h2 className="text-3xl sm:text-4xl md:text-5xl font-display font-bold tracking-tight text-on-surface mb-4">
-                Design Smarter with <span className="text-transparent bg-clip-text bg-gradient-to-r from-accent to-accent/70">AI & 2D Tools</span>
+                Plan &amp; Match <span className="text-transparent bg-clip-text bg-gradient-to-r from-accent to-accent/70">Before You Buy</span>
               </h2>
               <p className="text-base sm:text-lg text-on-surface-variant leading-relaxed">
-                Take the guesswork out of tile selection and quantity estimation. Use our cutting-edge AI visual matcher and interactive 2D floor planner before you buy.
+                Upload a photo to match in-stock styles, or map your room dimensions to calculate exact box quantities before ordering.
               </p>
             </div>
           </ScrollReveal>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
-            {/* Card 1: AI Tiles Finder */}
+            {/* Card 1: AI Tile Finder */}
             <ScrollReveal delay={100}>
               <div className="group relative h-full flex flex-col justify-between rounded-3xl border border-outline/30 bg-surface-container-lowest/80 p-7 sm:p-9 backdrop-blur-md shadow-sm hover:shadow-xl hover:border-accent/40 transition-all duration-500 overflow-hidden">
                 <div className="absolute top-0 right-0 w-48 h-48 bg-accent/10 rounded-full blur-2xl group-hover:bg-accent/20 transition-all duration-500 -z-10" />
@@ -159,17 +124,21 @@ export default function Home() {
                     <div className="w-12 h-12 rounded-2xl bg-accent/10 flex items-center justify-center border border-accent/20 text-accent group-hover:scale-110 group-hover:bg-accent group-hover:text-white transition-all duration-300">
                       <AiFeatureIcon variant="badge" className="w-6 h-6" />
                     </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase bg-accent/10 text-accent border border-accent/30">
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+                      Visual Search
+                    </span>
                   </div>
 
                   <h3 className="text-2xl sm:text-3xl font-display font-bold text-on-surface mb-3 group-hover:text-accent transition-colors">
-                    AI Tiles Finder & Room Matcher
+                    AI Tile Finder
                   </h3>
                   <p className="text-on-surface-variant text-sm sm:text-base leading-relaxed mb-6">
-                    Snap or upload any photo — a room corner, Pinterest inspiration, or an existing tile swatch. Our visual AI analyzes textures, colors, and aesthetics to find exact available matches in our Sri Lanka warehouse.
+                    Upload a room photo, Pinterest inspiration, or an existing tile swatch to find matching porcelain and ceramic tiles available in our Sri Lanka warehouse.
                   </p>
 
                   <div className="flex flex-wrap gap-2 mb-8">
-                    {["Photo & Texture Upload", "AI Scene Advisor", "Instant Catalog Match", "Islandwide Delivery"].map((tag) => (
+                    {["Photo & Swatch Upload", "Room Style Match", "In-Stock Results", "LKR Pricing"].map((tag) => (
                       <span key={tag} className="text-xs px-3 py-1 rounded-full bg-surface-container border border-outline/20 text-on-surface-variant font-medium">
                         ✓ {tag}
                       </span>
@@ -182,7 +151,7 @@ export default function Home() {
                     href="/visual-search"
                     className="inline-flex items-center justify-center gap-2.5 w-full sm:w-auto px-7 py-3.5 rounded-xl bg-zinc-900 text-white font-semibold text-xs sm:text-sm uppercase tracking-wider hover:bg-black group-hover:bg-accent group-hover:text-on-accent transition-all duration-300 shadow-sm"
                   >
-                    <span>Launch AI Tiles Finder</span>
+                    <span>Try AI Tile Finder</span>
                     <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </Link>
                 </div>
@@ -201,19 +170,19 @@ export default function Home() {
                     </div>
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase bg-accent/10 text-accent border border-accent/30">
                       <span className="w-1.5 h-1.5 rounded-full bg-accent" />
-                      Interactive 2D Studio
+                      2D Calculator
                     </span>
                   </div>
 
                   <h3 className="text-2xl sm:text-3xl font-display font-bold text-on-surface mb-3 group-hover:text-accent transition-colors">
-                    Smart Tile & Room Planner
+                    Smart Tile Planner
                   </h3>
                   <p className="text-on-surface-variant text-sm sm:text-base leading-relaxed mb-6">
-                    Calculate square footage and box requirements with zero guesswork. Enter rectangle or L-shaped room dimensions, test grid or staggered tile orientations, and let our planner calculate the optimal cut buffer.
+                    Calculate square footage and box requirements with zero guesswork. Enter rectangle or L-shaped room dimensions, test layout orientations, and include an automatic cut buffer.
                   </p>
 
                   <div className="flex flex-wrap gap-2 mb-8">
-                    {["Rect & L-Shaped Plans", "Grid & Staggered Patterns", "10% Wastage Buffer", "1-Click Cart Checkout"].map((tag) => (
+                    {["Rect & L-Shaped Plans", "Grid & Staggered Layouts", "10% Wastage Buffer", "1-Click Cart Checkout"].map((tag) => (
                       <span key={tag} className="text-xs px-3 py-1 rounded-full bg-surface-container border border-outline/20 text-on-surface-variant font-medium">
                         ✓ {tag}
                       </span>
@@ -226,7 +195,7 @@ export default function Home() {
                     href="/planner"
                     className="inline-flex items-center justify-center gap-2.5 w-full sm:w-auto px-7 py-3.5 rounded-xl bg-zinc-900 text-white font-semibold text-xs sm:text-sm uppercase tracking-wider hover:bg-black group-hover:bg-accent group-hover:text-on-accent transition-all duration-300 shadow-sm"
                   >
-                    <span>Launch Smart Tile Planner</span>
+                    <span>Open Tile Planner</span>
                     <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </Link>
                 </div>
@@ -244,11 +213,10 @@ export default function Home() {
               <div className="aspect-[4/5] md:aspect-square lg:aspect-[4/5] relative rounded-xl overflow-hidden premium-shadow-lg">
                 <Image 
                   src="/images/contact_hero_v6.jpg"
-                  alt="UN Tiles Colombo Showroom - Buy Tiles in Sri Lanka"
+                  alt="UN Tiles Colombo Showroom — Floor, Wall, Mosaic and Pool Tiles"
                   fill
-                  sizes="100vw"
+                  sizes="(max-width: 1024px) 100vw, 50vw"
                   className="object-cover"
-                  unoptimized
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
               </div>
@@ -265,20 +233,15 @@ export default function Home() {
                 UN Tiles (Unicorn Enterprises) is Colombo&apos;s leading tile importer and distributor. We empower homeowners, architects, and contractors to purchase premium porcelain floor tiles, wall tiles, and vitrified slabs with transparent per-sqft pricing in LKR.
               </p>
               <p className="text-base sm:text-lg leading-relaxed text-on-surface-variant mb-8 md:mb-10">
-                Whether you prefer to visit our Colombo 05 showroom or purchase tiles online with fast delivery across Sri Lanka, our smart planning tools and AI Tiles Finder make selecting the right tile effortless.
+                Whether you visit our Colombo 05 showroom to inspect finishes in person or order online with fast delivery across Sri Lanka, we curate tiles from leading manufacturers across China, Vietnam, India, and Lanka Tiles.
               </p>
               <div className="flex flex-col sm:flex-row flex-wrap gap-3.5">
                 <Link href="/collections" className="kinetic-button inline-flex items-center justify-center space-x-2.5 bg-zinc-900 text-white px-6 sm:px-7 py-3.5 uppercase tracking-widest text-xs sm:text-sm font-semibold hover:bg-black transition-all rounded-xl shadow-sm">
                   <span>Buy Tiles Online</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
-                <Link href="/visual-search" className="inline-flex items-center justify-center space-x-2 border border-outline/40 bg-surface-container-lowest/80 px-5 sm:px-6 py-3.5 uppercase tracking-widest text-xs sm:text-sm font-semibold text-on-surface hover:bg-surface-container-high hover:border-accent transition-all rounded-xl shadow-sm">
-                  <AiFeatureIcon className="w-4 h-4 text-accent" />
-                  <span>AI Tiles Finder</span>
-                </Link>
-                <Link href="/planner" className="inline-flex items-center justify-center space-x-2 border border-outline/40 bg-surface-container-lowest/80 px-5 sm:px-6 py-3.5 uppercase tracking-widest text-xs sm:text-sm font-semibold text-on-surface hover:bg-surface-container-high hover:border-accent transition-all rounded-xl shadow-sm">
-                  <Calculator className="w-4 h-4 text-accent" />
-                  <span>Smart Tile Planner</span>
+                <Link href="/contact" className="inline-flex items-center justify-center space-x-2 border border-outline/40 bg-surface-container-lowest/80 px-5 sm:px-6 py-3.5 uppercase tracking-widest text-xs sm:text-sm font-semibold text-on-surface hover:bg-surface-container-high hover:border-accent transition-all rounded-xl shadow-sm">
+                  <span>Visit Colombo Showroom</span>
                 </Link>
               </div>
             </ScrollReveal>
@@ -286,7 +249,22 @@ export default function Home() {
         </div>
       </section>
 
-      <Suspense fallback={<div className="min-h-[50vh] bg-background" aria-hidden="true" />}>
+      <Suspense
+        fallback={
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 space-y-12" aria-hidden="true">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="aspect-[4/5] rounded-2xl shimmer-skeleton" />
+              ))}
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-8">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="aspect-[4/5] rounded-2xl shimmer-skeleton" />
+              ))}
+            </div>
+          </div>
+        }
+      >
         <HomeBelowFold />
       </Suspense>
     </div>
@@ -294,10 +272,81 @@ export default function Home() {
 }
 
 async function HomeBelowFold() {
-  const { featuredProducts, categories } = await getCatalogData();
+  const { allProducts, featuredProducts, categories } = await getCatalogData();
+
+  const allPrices = allProducts.map((p) => p.pricePerSqft).filter((n) => n > 0);
+  const minPrice = allPrices.length ? Math.min(...allPrices) : 1500;
+  const maxPrice = allPrices.length ? Math.max(...allPrices) : 3500;
+  const catSummary = categories
+    .map((cat) => {
+      const prices = allProducts
+        .filter((p) => p.categorySlug === cat.slug && p.pricePerSqft > 0)
+        .map((p) => p.pricePerSqft);
+      const cMin = prices.length ? Math.min(...prices) : minPrice;
+      const cMax = prices.length ? Math.max(...prices) : maxPrice;
+      return `${cat.name} (${LKR.format(cMin)}–${LKR.format(cMax)})`;
+    })
+    .join(", ");
+
+  const faqItems = [
+    {
+      question: "Where can I buy tiles in Sri Lanka?",
+      answer: `You can buy architectural tiles online at UN Tiles (untiles.com) or at our Colombo showroom located at ${BUSINESS_ADDRESS}. We stock ${allProducts.length} curated designs across floor tiles, wall tiles, mosaics, and pool tiles with islandwide delivery across Sri Lanka.`,
+    },
+    {
+      question: "Can I find matching tiles from a photo?",
+      answer:
+        "Yes. Use our AI Tile Finder at untiles.com/visual-search to upload a room photo, inspiration image, or existing tile swatch to see matching porcelain and ceramic tiles available in our Sri Lanka catalog.",
+    },
+    {
+      question: "Can I purchase floor and wall tiles online in Sri Lanka with delivery?",
+      answer:
+        "Yes. You can browse our online collections with transparent per-sqft pricing in LKR, calculate exact square footage and cut waste with our Smart Tile Planner, and order securely online with delivery to job sites and residences across all 25 districts in Sri Lanka.",
+    },
+    {
+      question: "What are the tile prices in Sri Lanka per square foot?",
+      answer: `At UN Tiles, live tile prices range from ${LKR.format(minPrice)} to ${LKR.format(maxPrice)} per sq ft across ${allProducts.length} styles: ${catSummary}. See the full breakdown by size and finish on our Sri Lanka Tile Prices Guide (/tile-prices-sri-lanka).`,
+    },
+    {
+      question: "What types of tiles does UN Tiles offer?",
+      answer:
+        "We stock Floor Tiles (including large-format 120x60 cm porcelain slabs), Wall Tiles for bathrooms and kitchens, Mosaics (hexagon, arabesque, picket, square), and vitrified Pool Tiles in polished, matte, glossy, rustic, and textured finishes.",
+    },
+    {
+      question: "Where does UN Tiles source its products?",
+      answer:
+        "Our products are sourced directly from leading manufacturers across China, Vietnam, India, and Lanka Tiles (Sri Lanka), offering diverse sizes, finishes, and price points.",
+    },
+    {
+      question: "How do I calculate how many tiles I need for my room?",
+      answer:
+        "Use our free Smart Tile Planner tool at untiles.com/planner. Enter your room dimensions (rectangle or L-shaped layout), pick a tile, and the planner calculates exact square footage, tile count, and a 10%+ wastage buffer.",
+    },
+    {
+      question: "Can I visit the UN Tiles showroom in Colombo?",
+      answer: `Yes. Our showroom at ${BUSINESS_ADDRESS} is open ${BUSINESS_HOURS_DISPLAY}. Walk-ins are welcome, or contact us at +94 77 350 8325.`,
+    },
+  ];
+
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqItems.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
+  };
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }}
+      />
       {/* ══════ CATEGORY GRID ══════ */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 md:py-24 w-full">
         <ScrollReveal>
@@ -317,24 +366,24 @@ async function HomeBelowFold() {
           {categories.map((cat, idx) => (
             <ScrollReveal key={cat.slug} delay={idx * 100}>
               <Link
-                href={`/collections?category=${cat.slug}`}
+                href={`/collections/category/${cat.slug}`}
                 className="group relative block aspect-[4/5] bg-surface-container overflow-hidden rounded-2xl"
               >
                 <Image 
                   src={cat.image} 
                   alt={cat.name} 
                   fill 
-                  sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
+                  sizes="(max-width: 768px) 50vw, (max-width: 1200px) 50vw, 25vw"
                   className="object-cover transform group-hover:scale-110 transition-transform duration-1000 ease-[cubic-bezier(0.25,0.46,0.45,0.94)]"
                 />
                 {/* Gradient overlay that darkens on hover */}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-80 group-hover:opacity-90 transition-opacity duration-500" />
                 
                 {/* Content block sliding up */}
-                <div className="absolute bottom-0 left-0 p-5 sm:p-6 w-full transform translate-y-0 sm:translate-y-4 sm:group-hover:translate-y-0 transition-transform duration-500">
-                  <h3 className="text-2xl font-display font-semibold text-white mb-2">{cat.name}</h3>
-                  <div className="flex items-center justify-between opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-500 delay-100">
-                    <p className="text-sm text-white/80 font-medium tracking-wide uppercase">{cat.items} Styles</p>
+                <div className="absolute bottom-0 left-0 p-4 sm:p-6 w-full transform translate-y-0 [@media(hover:hover)]:translate-y-4 [@media(hover:hover)]:group-hover:translate-y-0 transition-transform duration-500">
+                  <h3 className="text-lg sm:text-2xl font-display font-semibold text-white mb-1.5 sm:mb-2">{cat.name}</h3>
+                  <div className="flex items-center justify-between opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity duration-500 delay-100">
+                    <p className="text-xs sm:text-sm text-white/85 font-medium tracking-wide uppercase">{cat.items} Styles</p>
                     <div className="w-8 h-8 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center">
                       <ArrowRight className="w-4 h-4 text-white -rotate-45 group-hover:rotate-0 transition-transform duration-500" />
                     </div>
@@ -402,134 +451,6 @@ async function HomeBelowFold() {
         </div>
       </section>
 
-      {/* ══════ AI TILES FINDER SPOTLIGHT (SRI LANKA) ══════ */}
-      <section className="py-14 sm:py-20 md:py-24 px-4 sm:px-6 bg-surface-container-low/50 border-y ghost-border overflow-hidden relative">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 md:gap-16 items-center">
-            <ScrollReveal className="space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-accent/10 border border-accent/20 text-accent text-xs font-semibold uppercase tracking-widest">
-                <AiFeatureIcon className="w-3.5 h-3.5" />
-                <span>Sri Lanka&apos;s #1 AI Tiles Finder</span>
-              </div>
-              <h2 className="text-3xl sm:text-4xl md:text-5xl font-display font-bold tracking-tight text-on-surface leading-tight">
-                Sri Lanka&apos;s First <span className="text-transparent bg-clip-text bg-gradient-to-r from-accent to-accent/70">AI Tiles Finder</span> & Room Matcher
-              </h2>
-              <p className="text-base sm:text-lg leading-relaxed text-on-surface-variant">
-                Looking for an AI tiles finder in Sri Lanka? UN Tiles brings cutting-edge AI visual search to your fingertips. Snap a photo of any tile, floor, or room inspiration, and our visual AI instantly finds matching porcelain and ceramic tiles available in our Sri Lanka warehouse.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                <div className="p-4 rounded-2xl bg-surface-container border border-outline/30">
-                  <div className="flex items-center gap-2.5 font-semibold text-sm text-on-surface mb-1">
-                    <Layers className="w-4 h-4 text-accent" />
-                    <span>AI Tile Texture Matcher</span>
-                  </div>
-                  <p className="text-xs text-on-surface-variant">Upload material textures or Pinterest screenshots to find exact catalog matches in Sri Lanka.</p>
-                </div>
-                <div className="p-4 rounded-2xl bg-surface-container border border-outline/30">
-                  <div className="flex items-center gap-2.5 font-semibold text-sm text-on-surface mb-1">
-                    <Camera className="w-4 h-4 text-accent" />
-                    <span>AI Scene Advisor</span>
-                  </div>
-                  <p className="text-xs text-on-surface-variant">Upload a room photo to get architectural briefs and palette-tailored tile pairings.</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-4 pt-2">
-                <Link
-                  href="/visual-search"
-                  className="kinetic-button inline-flex items-center justify-center space-x-3 bg-zinc-900 text-white px-8 py-4 uppercase tracking-widest text-sm font-semibold hover:bg-black transition-all rounded-lg shadow-md"
-                >
-                  <span>Launch AI Tiles Finder</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-                <Link
-                  href="/collections"
-                  className="inline-flex items-center justify-center space-x-2 border border-outline px-6 py-4 uppercase tracking-widest text-sm font-semibold text-on-surface hover:bg-surface-container-high transition-all rounded-lg"
-                >
-                  <span>Buy Matching Tiles</span>
-                </Link>
-              </div>
-            </ScrollReveal>
-
-            <ScrollReveal delay={200} className="relative">
-              <div className="aspect-[4/3] sm:aspect-square relative rounded-3xl overflow-hidden premium-shadow-lg border border-outline/30 bg-surface-container">
-                <Image
-                  src="/images/light_luxury_tiles.jpg"
-                  alt="Sri Lanka AI Tiles Finder - UN Tiles AI Visual Matching"
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex flex-col justify-end p-6 sm:p-8 text-white">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-xs font-semibold w-fit mb-2">
-                    <AiFeatureIcon className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Instant Similarity Scoring</span>
-                  </div>
-                  <p className="text-sm font-medium text-white/90">
-                    Multimodal vector &amp; room palette visual matching.
-                  </p>
-                </div>
-              </div>
-            </ScrollReveal>
-          </div>
-        </div>
-      </section>
-
-      {/* ══════ SMART TILE PLANNER SPOTLIGHT (SITELINKS HUB) ══════ */}
-      <section className="py-14 sm:py-20 md:py-24 px-4 sm:px-6 border-b ghost-border overflow-hidden relative">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 md:gap-16 items-center">
-            <ScrollReveal className="order-2 lg:order-1 relative">
-              <div className="aspect-[4/3] sm:aspect-square relative rounded-3xl overflow-hidden premium-shadow-lg border border-outline/30 bg-surface-container">
-                <Image
-                  src="/images/contact_hero.jpg"
-                  alt="UN Tiles Smart Tile Planner - Room Calculator Sri Lanka"
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex flex-col justify-end p-6 sm:p-8 text-white">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-xs font-semibold w-fit mb-2">
-                    <Calculator className="w-3.5 h-3.5 text-accent" />
-                    <span>Free Layout & Waste Calculator</span>
-                  </div>
-                  <p className="text-sm font-medium text-white/90">
-                    Supports rectangle and L-shaped floor plans with automatic 10% cut buffer.
-                  </p>
-                </div>
-              </div>
-            </ScrollReveal>
-
-            <ScrollReveal className="order-1 lg:order-2 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-accent/10 border border-accent/20 text-accent text-xs font-semibold uppercase tracking-widest">
-                <Calculator className="w-3.5 h-3.5" />
-                <span>Free Buying Tool</span>
-              </div>
-              <h2 className="text-3xl sm:text-4xl md:text-5xl font-display font-bold tracking-tight text-on-surface leading-tight">
-                Smart Tile Planner — <span className="text-transparent bg-clip-text bg-gradient-to-r from-accent to-accent/70">Calculate & Buy</span> with Zero Waste
-              </h2>
-              <p className="text-base sm:text-lg leading-relaxed text-on-surface-variant">
-                Eliminate estimation errors before ordering. Input your room dimensions, choose any tile from our catalog, and our Smart Planner automatically calculates required square footage, box count, and recommended wastage buffer.
-              </p>
-              <div className="flex flex-wrap gap-4 pt-2">
-                <Link
-                  href="/planner"
-                  className="kinetic-button inline-flex items-center justify-center space-x-3 bg-zinc-900 text-white px-8 py-4 uppercase tracking-widest text-sm font-semibold hover:bg-black transition-all rounded-lg shadow-md"
-                >
-                  <span>Launch Smart Tile Planner</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-                <Link
-                  href="/contact"
-                  className="inline-flex items-center justify-center space-x-2 border border-outline px-6 py-4 uppercase tracking-widest text-sm font-semibold text-on-surface hover:bg-surface-container-high transition-all rounded-lg"
-                >
-                  <span>Consult Colombo Showroom</span>
-                </Link>
-              </div>
-            </ScrollReveal>
-          </div>
-        </div>
-      </section>
-
       {/* ══════ STATS BAR ══════ */}
       <section className="relative py-14 sm:py-20 md:py-24 overflow-hidden border-t ghost-border">
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6">
@@ -570,9 +491,9 @@ async function HomeBelowFold() {
             {faqItems.map((item, idx) => (
               <ScrollReveal key={idx} delay={idx * 60}>
                 <details className="group rounded-2xl border border-outline bg-white/60 backdrop-blur-sm overflow-hidden transition-all hover:bg-white/80">
-                  <summary className="flex items-center justify-between cursor-pointer px-5 sm:px-7 py-4 sm:py-5 text-left">
-                    <h3 className="font-semibold text-on-surface text-sm sm:text-base pr-4">{item.question}</h3>
-                    <span className="flex-shrink-0 text-accent text-xl font-light transition-transform group-open:rotate-45">+</span>
+                  <summary className="flex items-center justify-between cursor-pointer list-none [&::-webkit-details-marker]:hidden px-5 sm:px-7 py-4 sm:py-5 text-left">
+                    <span className="font-semibold text-on-surface text-sm sm:text-base pr-4">{item.question}</span>
+                    <span aria-hidden="true" className="flex-shrink-0 text-amber-800 text-xl font-light transition-transform group-open:rotate-45">+</span>
                   </summary>
                   <div className="px-5 sm:px-7 pb-5 sm:pb-6">
                     <p className="text-on-surface-variant text-sm sm:text-base leading-relaxed">{item.answer}</p>
@@ -593,11 +514,10 @@ async function HomeBelowFold() {
         >
           <Image
             src="/images/contact_hero_v6.jpg"
-            alt="Premium tile showroom"
+            alt="UN Tiles Colombo tile showroom"
             fill
             sizes="100vw"
             className="object-cover"
-            unoptimized
           />
         </ParallaxLayer>
         <div className="absolute inset-0 bg-white/80 backdrop-blur-sm" />
@@ -619,7 +539,7 @@ async function HomeBelowFold() {
               </Link>
               <Link
                 href="/collections"
-                className="kinetic-button inline-flex items-center justify-center space-x-3 bg-white text-slate-900 border border-slate-300 w-full sm:w-auto px-8 py-4 uppercase tracking-widest text-sm font-semibold hover:bg-slate-50 hover:border-slate-400 transition-colors shadow-sm"
+                className="kinetic-button inline-flex items-center justify-center space-x-3 bg-white text-slate-900 border border-slate-300 w-full sm:w-auto px-8 py-4 rounded-lg uppercase tracking-widest text-sm font-semibold hover:bg-slate-50 hover:border-slate-400 transition-colors shadow-sm"
               >
                 <span>Browse Collections</span>
               </Link>

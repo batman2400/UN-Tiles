@@ -20,8 +20,11 @@ function getSupabaseImagePatterns() {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   serverExternalPackages: ["sharp"],
   images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 2592000,
     remotePatterns: getSupabaseImagePatterns(),
   },
   async redirects() {
@@ -88,9 +91,10 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/icon.png",
+        source: "/llms.txt",
         headers: [
-          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
+          { key: "Content-Type", value: "text/markdown; charset=utf-8" },
+          { key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" },
         ],
       },
       {

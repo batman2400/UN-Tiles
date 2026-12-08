@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { acquireScrollLock, releaseScrollLock } from "@/lib/scrollLock";
 
 /**
- * Locks background document scrolling and binds Escape-to-close while a modal
- * or drawer is open, restoring the previous body overflow value on cleanup.
+ * Locks background document scrolling (ref-counted for stacked modals),
+ * binds Escape-to-close while open, and restores focus to the trigger element
+ * when closed.
  */
 export function useModalBehavior(
   open: boolean,
@@ -12,26 +14,37 @@ export function useModalBehavior(
   disabled = false
 ) {
   const onCloseRef = useRef(onClose);
+  const disabledRef = useRef(disabled);
+
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
   useEffect(() => {
+    disabledRef.current = disabled;
+  }, [disabled]);
+
+  useEffect(() => {
     if (!open) return;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    acquireScrollLock();
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !disabled) {
+      if (e.key === "Escape" && !disabledRef.current) {
         onCloseRef.current();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       window.removeEventListener("keydown", handleKeyDown);
+      if (previouslyFocused && typeof previouslyFocused.focus === "function") {
+        previouslyFocused.focus({ preventScroll: true });
+      }
     };
-  }, [open, disabled]);
+  }, [open]);
 }

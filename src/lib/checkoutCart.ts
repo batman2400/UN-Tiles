@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const MAX_CHECKOUT_LINES = 50;
+export const MAX_RAW_CHECKOUT_LINES = 200;
 export const MAX_QUANTITY_SQFT = 100_000;
+const PRODUCT_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
 export type CheckoutLine = {
   product_id: string;
@@ -31,7 +33,7 @@ export function isValidCheckoutLine(item: unknown): item is CheckoutLine {
   const entry = item as Record<string, unknown>;
   return (
     typeof entry.product_id === "string" &&
-    entry.product_id.length > 0 &&
+    PRODUCT_ID_RE.test(entry.product_id) &&
     typeof entry.quantity_sqft === "number" &&
     Number.isInteger(entry.quantity_sqft) &&
     entry.quantity_sqft >= 1 &&
@@ -40,7 +42,9 @@ export function isValidCheckoutLine(item: unknown): item is CheckoutLine {
 }
 
 export function parseCheckoutItems(raw: unknown): CheckoutLine[] | null {
-  if (!Array.isArray(raw) || raw.length === 0) return null;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_RAW_CHECKOUT_LINES) {
+    return null;
+  }
   if (!raw.every(isValidCheckoutLine)) return null;
   const merged = mergeCheckoutItems(raw);
   if (merged.length === 0 || merged.length > MAX_CHECKOUT_LINES) return null;

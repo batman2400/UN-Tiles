@@ -33,6 +33,17 @@ export async function proxy(request: NextRequest) {
     request,
   });
 
+  const pathname = request.nextUrl.pathname;
+  const needsAuthGuard = pathname.startsWith("/admin") || pathname.startsWith("/profile");
+  const hasSupabaseCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
+
+  // Skip Supabase client creation & auth round-trip on public pages for anonymous visitors and crawlers
+  if (!needsAuthGuard && !hasSupabaseCookie) {
+    return supabaseResponse;
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -70,7 +81,10 @@ export async function proxy(request: NextRequest) {
   if (isAdminRoute) {
     if (!user) {
       const url = request.nextUrl.clone();
+      const target = `${request.nextUrl.pathname}${request.nextUrl.search}`;
       url.pathname = "/login";
+      url.search = "";
+      url.searchParams.set("next", target);
       return NextResponse.redirect(url);
     }
 
@@ -84,6 +98,7 @@ export async function proxy(request: NextRequest) {
     if (!profile || profile.role !== "admin") {
       const url = request.nextUrl.clone();
       url.pathname = "/";
+      url.search = "";
       return NextResponse.redirect(url);
     }
   }
@@ -94,7 +109,12 @@ export async function proxy(request: NextRequest) {
 
   if (isProtectedRoute && !user) {
     const url = request.nextUrl.clone();
+    const target = `${request.nextUrl.pathname}${request.nextUrl.search}`;
     url.pathname = "/login";
+    url.search = "";
+    if (target !== "/profile") {
+      url.searchParams.set("next", target);
+    }
     return NextResponse.redirect(url);
   }
 
@@ -107,10 +127,10 @@ export const config = {
      * Match all request paths except:
      * - _next/static (static files)
      * - _next/image (image optimization files)
-     * - favicon.ico (favicon)
-     * - images, svg, png, jpg (static assets)
+     * - favicon.ico, SEO metadata endpoints, PWA files
+     * - images, svg, png, jpg, webp, avif, ico (static assets)
      * - api routes that handle their own auth
      */
-    "/((?!_next/static|_next/image|favicon.ico|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|llms.txt|llms-full.txt|manifest.webmanifest|sw.js|offline.html|BingSiteAuth.xml|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|avif)$).*)",
   ],
 };

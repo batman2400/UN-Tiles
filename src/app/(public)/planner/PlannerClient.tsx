@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
+import { Check, Loader2, ShoppingCart, Sparkles } from "lucide-react";
 import type { Product } from "@/data/products";
 import { useCart } from "@/context/CartContext";
 import type { BestFitCandidate } from "@/lib/tile-planner";
@@ -35,6 +36,13 @@ function convertLength(value: number, from: LengthUnit, to: LengthUnit): number 
   return from === "ft" ? roundTo(value * 0.3048, 3) : roundTo(value / 0.3048, 2);
 }
 
+const LKR_FORMATTER = new Intl.NumberFormat("en-LK", {
+  style: "currency",
+  currency: "LKR",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
 export function PlannerClient({
   products,
   initialProductId,
@@ -65,6 +73,7 @@ export function PlannerClient({
       setSelectedId(queryProduct);
     }
   }, [queryProduct, plannable]);
+
   const [shape, setShape] = useState<RoomShape>("rectangle");
   const [unit, setUnit] = useState<LengthUnit>("ft");
   const [roomWidth, setRoomWidth] = useState(10);
@@ -77,9 +86,20 @@ export function PlannerClient({
   const [rotate, setRotate] = useState(false);
   const [offsetXMm, setOffsetXMm] = useState(0);
   const [offsetYMm, setOffsetYMm] = useState(0);
-  const [breakageBuffer, setBreakageBuffer] = useState(0);
+  const [breakageBuffer, setBreakageBuffer] = useState(0.05);
   const [justAdded, setJustAdded] = useState(false);
   const [cartNotice, setCartNotice] = useState<string | null>(null);
+  const [optimizeFeedback, setOptimizeFeedback] = useState<string | null>(null);
+
+  const justAddedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const optimizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (justAddedTimerRef.current) clearTimeout(justAddedTimerRef.current);
+      if (optimizeTimerRef.current) clearTimeout(optimizeTimerRef.current);
+    };
+  }, []);
 
   const selected = plannable.find((p) => p.id === selectedId) ?? null;
   const tileSize = selected ? parseDimensions(selected.dimensions) : null;
@@ -87,6 +107,15 @@ export function PlannerClient({
 
   const tileWidthMm = tileSize?.widthMm ?? 0;
   const tileHeightMm = tileSize?.heightMm ?? 0;
+  const safeGroutMm = Number.isFinite(groutMm) ? Math.max(0, groutMm) : 0;
+
+  // Keep offsets wrapped cleanly inside active pitch whenever rotate/grout/tile changes
+  const activeTileW = canRotate && rotate ? tileHeightMm : tileWidthMm;
+  const activeTileH = canRotate && rotate ? tileWidthMm : tileHeightMm;
+  const activePitchX = Math.max(1, activeTileW + safeGroutMm);
+  const activePitchY = Math.max(1, activeTileH + safeGroutMm);
+  const normalizedOffsetX = ((offsetXMm % activePitchX) + activePitchX) % activePitchX;
+  const normalizedOffsetY = ((offsetYMm % activePitchY) + activePitchY) % activePitchY;
 
   const plannerInput = useMemo(() => {
     if (tileWidthMm < 1 || tileHeightMm < 1) return null;
@@ -100,11 +129,11 @@ export function PlannerClient({
       notchWidth: Number.isFinite(notchWidth) ? notchWidth : 0,
       notchHeight: Number.isFinite(notchHeight) ? notchHeight : 0,
       notchCorner,
-      groutMm: Number.isFinite(groutMm) ? Math.max(0, groutMm) : 0,
+      groutMm: safeGroutMm,
       pattern,
       rotate: canRotate && rotate,
-      offsetXMm,
-      offsetYMm,
+      offsetXMm: normalizedOffsetX,
+      offsetYMm: normalizedOffsetY,
       breakageBuffer,
     };
   }, [
@@ -117,12 +146,12 @@ export function PlannerClient({
     notchWidth,
     notchHeight,
     notchCorner,
-    groutMm,
+    safeGroutMm,
     pattern,
     rotate,
     canRotate,
-    offsetXMm,
-    offsetYMm,
+    normalizedOffsetX,
+    normalizedOffsetY,
     breakageBuffer,
   ]);
 
@@ -139,6 +168,8 @@ export function PlannerClient({
     setOffsetYMm(0);
     setRotate(false);
     setJustAdded(false);
+    setCartNotice(null);
+    setOptimizeFeedback(null);
     const params = new URLSearchParams(window.location.search);
     params.set("product", id);
     window.history.replaceState(null, "", `/planner?${params.toString()}`);
@@ -151,6 +182,8 @@ export function PlannerClient({
     setOffsetYMm(candidate.offsetYMm);
     setRotate(candidate.rotate);
     setJustAdded(false);
+    setCartNotice(null);
+    setOptimizeFeedback(null);
     const params = new URLSearchParams(window.location.search);
     params.set("product", candidate.productId);
     window.history.replaceState(null, "", `/planner?${params.toString()}`);
@@ -167,10 +200,24 @@ export function PlannerClient({
     [unit]
   );
 
+  const handleApplyPreset = useCallback(
+    (presetWidthFt: number, presetHeightFt: number) => {
+      setShape("rectangle");
+      setRoomWidth(unit === "ft" ? presetWidthFt : roundTo(presetWidthFt * 0.3048, 2));
+      setRoomHeight(unit === "ft" ? presetHeightFt : roundTo(presetHeightFt * 0.3048, 2));
+      setCartNotice(null);
+      setOptimizeFeedback(null);
+    },
+    [unit]
+  );
+
   const handleMinimizeWaste = useCallback(() => {
     if (!plannerInput || tileWidthMm < 1 || tileHeightMm < 1 || !output?.ok) return;
     const room = roomFromInput(plannerInput);
     if (!room) return;
+    const beforeTiles = output.physicalTiles;
+    const beforeWaste = Math.round(output.wastePct * 1000) / 10;
+
     const best = minimizeWaste({
       room,
       tileWidthMm,
@@ -180,9 +227,23 @@ export function PlannerClient({
       allowRotate: canRotate,
       breakageBuffer,
     });
+
     setRotate(best.rotate);
     setOffsetXMm(best.offsetXMm);
     setOffsetYMm(best.offsetYMm);
+
+    const savedTiles = beforeTiles - best.physicalTiles;
+    const afterWaste = Math.round(best.wastePct * 1000) / 10;
+    const msg =
+      savedTiles > 0
+        ? `Optimized! Saved ${savedTiles} tile${savedTiles > 1 ? "s" : ""} (waste ${beforeWaste}% → ${afterWaste}%).`
+        : afterWaste < beforeWaste
+        ? `Layout refined (waste ${beforeWaste}% → ${afterWaste}%).`
+        : "Your current layout is already optimal for this room.";
+
+    setOptimizeFeedback(msg);
+    if (optimizeTimerRef.current) clearTimeout(optimizeTimerRef.current);
+    optimizeTimerRef.current = setTimeout(() => setOptimizeFeedback(null), 5000);
   }, [plannerInput, tileWidthMm, tileHeightMm, pattern, canRotate, breakageBuffer, output]);
 
   const inCart = items.find((i) => i.id === selected?.id)?.cartQuantitySqft ?? 0;
@@ -207,6 +268,8 @@ export function PlannerClient({
         category: selected.category,
         price_per_sqft: selected.pricePerSqft,
         stockSqft: selected.stockSqft,
+        dimensions: selected.dimensions,
+        finish: selected.finish,
       },
       recommended
     );
@@ -218,22 +281,42 @@ export function PlannerClient({
     }
     setCartNotice(null);
     setJustAdded(true);
-    window.setTimeout(() => setJustAdded(false), 1800);
+    if (justAddedTimerRef.current) clearTimeout(justAddedTimerRef.current);
+    justAddedTimerRef.current = setTimeout(() => setJustAdded(false), 1800);
   }, [addToCart, recommended, result, selected]);
 
-  const bestFitCandidates = useMemo(() => {
-    if (!result || !selected || !plannerInput) return [];
-    const room = roomFromInput(plannerInput);
-    if (!room) return [];
+  // Decouple room geometry from active tile offsets/rotation so slider drags do NOT re-run catalog optimization
+  const roomForBestFit = useMemo(() => {
+    if (!plannerInput) return null;
+    return roomFromInput(plannerInput);
+  }, [
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    plannerInput?.roomWidth,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    plannerInput?.roomHeight,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    plannerInput?.unit,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    plannerInput?.shape,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    plannerInput?.notchWidth,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    plannerInput?.notchHeight,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    plannerInput?.notchCorner,
+  ]);
+
+  const bestFitBaseCandidates = useMemo(() => {
+    if (!roomForBestFit || !selected || tileWidthMm < 1 || tileHeightMm < 1) return [];
     return findBestFitTiles({
-      room,
-      groutMm: plannerInput.groutMm,
+      room: roomForBestFit,
+      groutMm: safeGroutMm,
       pattern,
       breakageBuffer,
       currentProductId: selected.id,
       currentCategorySlug: selected.categorySlug,
-      currentTileWidthMm: plannerInput.tileWidthMm,
-      currentTileHeightMm: plannerInput.tileHeightMm,
+      currentTileWidthMm: tileWidthMm,
+      currentTileHeightMm: tileHeightMm,
       catalog: plannable.map((p) => ({
         id: p.id,
         name: p.name,
@@ -242,34 +325,62 @@ export function PlannerClient({
         category: p.category,
         categorySlug: p.categorySlug,
         pricePerSqft: p.pricePerSqft,
+        stockSqft: p.stockSqft,
       })),
-      currentWastePct: result.wastePct,
-      currentCost: result.recommendedSqft * selected.pricePerSqft,
+      currentWastePct: 1, // filter against actual wastePct below without re-running optimize on offset drags
+      currentCost: 0,
     });
-  }, [result, selected, plannerInput, pattern, breakageBuffer, plannable]);
+  }, [
+    roomForBestFit,
+    selected,
+    tileWidthMm,
+    tileHeightMm,
+    safeGroutMm,
+    pattern,
+    breakageBuffer,
+    plannable,
+  ]);
+
+  const bestFitCandidates = useMemo(() => {
+    if (!result || !selected) return [];
+    const currentCost = result.recommendedSqft * selected.pricePerSqft;
+    const currentWasteRounded = Math.round(result.wastePct * 1000) / 10;
+
+    return bestFitBaseCandidates
+      .map((c) => {
+        const wasteReduction = currentWasteRounded - Math.round(c.wastePct * 1000) / 10;
+        return {
+          ...c,
+          wasteReduction,
+          savingsVsCurrent: currentCost - c.estimatedCost,
+        };
+      })
+      .filter((c) => c.wasteReduction >= 3);
+  }, [bestFitBaseCandidates, result, selected]);
+
+  const estimatedTotalLkr = result && selected ? result.recommendedSqft * selected.pricePerSqft : 0;
 
   return (
-    <div className="flex flex-col min-h-screen">
-      <section className="relative h-[38vh] min-h-[260px] sm:h-[46vh] sm:min-h-[320px] flex items-end bg-zinc-900 overflow-hidden">
+    <div className="flex flex-col min-h-screen pb-24 lg:pb-0">
+      <section className="relative min-h-[220px] sm:min-h-[300px] flex items-end bg-zinc-900 overflow-hidden pt-24 sm:pt-28">
         <Image
           src="/images/contact_hero_v6.jpg"
-          alt="Premium tile showroom background"
+          alt="UN Tiles Smart Room Planner showroom background"
           fill
           sizes="100vw"
           className="object-cover opacity-70"
           priority
-          unoptimized
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/40 to-black/80" />
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pb-8 sm:pb-10 w-full">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pb-6 sm:pb-10 w-full">
           <p className="text-xs uppercase tracking-[0.2em] text-amber-300 font-semibold mb-2">
             Smart Tile Planner
           </p>
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-display font-bold tracking-tight text-white mb-3">
+          <h1 className="text-2xl sm:text-4xl md:text-5xl font-display font-bold tracking-tight text-white mb-2 sm:mb-3">
             Plan the room. Cut the waste.
           </h1>
-          <p className="text-white/70 text-sm max-w-2xl">
-            Lay a catalog tile over a rectangle or L-shaped room, see full tiles versus cuts, and add the recommended square footage to your cart.
+          <p className="text-white/80 text-xs sm:text-sm max-w-2xl">
+            Lay a catalog tile over a rectangle or L-shaped room, see full tiles versus cuts, and add the exact square footage to your cart.
           </p>
         </div>
       </section>
@@ -280,7 +391,7 @@ export function PlannerClient({
             No catalog tiles have a numeric size yet, so the planner cannot run.
           </p>
         ) : (
-          <div className="flex flex-col lg:flex-row gap-8 lg:gap-10">
+          <div className="flex flex-col lg:flex-row gap-6 lg:gap-10">
             <aside className="w-full lg:w-80 xl:w-96 shrink-0">
               <div className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto [scrollbar-width:thin] rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 space-y-4 shadow-sm">
                 <div>
@@ -305,10 +416,10 @@ export function PlannerClient({
                   pattern={pattern}
                   rotate={canRotate && rotate}
                   canRotate={canRotate}
-                  offsetXMm={offsetXMm}
-                  offsetYMm={offsetYMm}
-                  pitchXMm={result?.pitchXMm ?? (tileSize ? tileSize.widthMm + groutMm : 100)}
-                  pitchYMm={result?.pitchYMm ?? (tileSize ? tileSize.heightMm + groutMm : 100)}
+                  offsetXMm={normalizedOffsetX}
+                  offsetYMm={normalizedOffsetY}
+                  pitchXMm={result?.pitchXMm ?? activePitchX}
+                  pitchYMm={result?.pitchYMm ?? activePitchY}
                   breakageBuffer={breakageBuffer}
                   onShape={setShape}
                   onUnit={handleUnit}
@@ -324,37 +435,76 @@ export function PlannerClient({
                   onOffsetY={setOffsetYMm}
                   onBuffer={setBreakageBuffer}
                   onMinimizeWaste={handleMinimizeWaste}
+                  onApplyPreset={handleApplyPreset}
                   canMinimize={Boolean(result)}
                 />
               </div>
             </aside>
 
-            <div className="flex-1 min-w-0 space-y-5">
+            <div id="planner-preview" className="flex-1 min-w-0 space-y-5">
               {error && (
-                <p className="rounded-xl border border-[#9f403d]/30 bg-[#9f403d]/8 px-4 py-3 text-sm text-[#9f403d]">
+                <p role="alert" className="rounded-xl border border-[#9f403d]/30 bg-[#9f403d]/8 px-4 py-3 text-sm text-[#9f403d]">
                   {error}
                 </p>
               )}
+
+              {/* Quick Optimize Bar */}
+              {result && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+                  <div className="text-xs text-gray-600">
+                    <span className="font-semibold text-zinc-900">
+                      {result.physicalTiles} physical tiles
+                    </span>{" "}
+                    ({result.fullCount} full + {result.cutCount} cut) &middot;{" "}
+                    <span className="font-semibold text-amber-800">
+                      {Math.round(result.wastePct * 1000) / 10}% cut waste
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleMinimizeWaste}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-amber-900 transition-colors"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Auto-Optimize Layout</span>
+                  </button>
+                </div>
+              )}
+
+              {optimizeFeedback && (
+                <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+                  {optimizeFeedback}
+                </p>
+              )}
+
               <LayoutCanvas
                 result={result}
                 widthLabel={Number.isFinite(roomWidth) && roomWidth > 0 ? `${roomWidth} ${unit}` : undefined}
                 heightLabel={Number.isFinite(roomHeight) && roomHeight > 0 ? `${roomHeight} ${unit}` : undefined}
+                unit={unit}
               />
+
               {cartNotice && (
                 <p role="status" className="rounded-xl border border-[#9f403d]/30 bg-[#9f403d]/8 px-4 py-3 text-xs font-semibold text-[#9f403d]">
                   {cartNotice}
                 </p>
               )}
+
               {result && selected && (
                 <ResultsPanel
                   result={result}
+                  productId={selected.id}
+                  dimensionsLabel={selected.dimensions}
                   pricePerSqft={selected.pricePerSqft}
                   stockSqft={selected.stockSqft}
+                  inCartSqft={inCart}
+                  breakageBuffer={breakageBuffer}
                   onAddToCart={handleAddToCart}
                   justAdded={justAdded}
                   disabledReason={disabledReason}
                 />
               )}
+
               {result && bestFitCandidates.length > 0 && (
                 <BestFitSuggestion
                   candidates={bestFitCandidates}
@@ -366,6 +516,60 @@ export function PlannerClient({
           </div>
         )}
       </div>
+
+      {/* Sticky Mobile Summary Bar */}
+      {result && selected && (
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block truncate">
+              {result.recommendedSqft} sq ft &middot; {result.physicalTiles} tiles
+            </span>
+            <span className="font-mono text-sm sm:text-base font-bold text-zinc-900 truncate block">
+              {LKR_FORMATTER.format(estimatedTotalLkr)}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href="#planner-preview"
+              className="px-3 py-2.5 rounded-xl border border-gray-200 text-[11px] font-bold uppercase tracking-wider text-zinc-800 hover:bg-gray-50"
+            >
+              Preview
+            </a>
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={Boolean(disabledReason) || justAdded}
+              className={`px-4 py-2.5 rounded-xl text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 ${
+                justAdded
+                  ? "bg-emerald-700 text-white"
+                  : disabledReason
+                  ? "bg-gray-200 text-gray-500 cursor-not-allowed"
+                  : "bg-zinc-900 text-white"
+              }`}
+            >
+              {justAdded ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Added</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PlannerLoadingFallback() {
+  return (
+    <div className="min-h-screen flex items-center justify-center">
+      <Loader2 className="w-7 h-7 animate-spin text-amber-700" />
     </div>
   );
 }

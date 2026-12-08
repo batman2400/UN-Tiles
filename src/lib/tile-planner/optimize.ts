@@ -2,14 +2,28 @@ import { computeFromMm } from "./compute";
 import type { Pattern, PlannerResult, RoomMm } from "./types";
 
 const OFFSET_STEPS = 8;
+const MAX_OPTIMIZE_TILES = 20_000;
 
-function sampleOffsets(pitch: number): number[] {
+function candidateOffsets(pitch: number, roomSpan: number, notchSpan?: number): number[] {
   if (pitch <= 1) return [0];
+  const values = new Set<number>([0]);
+
   const step = Math.max(1, Math.round(pitch / OFFSET_STEPS));
-  const values: number[] = [];
-  for (let v = 0; v < pitch; v += step) values.push(v);
-  if (values[values.length - 1] !== 0 && !values.includes(0)) values.unshift(0);
-  return values;
+  for (let v = 0; v < pitch; v += step) {
+    values.add(v);
+  }
+
+  // Analytical optima: flush far wall, centered balance, and notch wall alignments
+  const rem = ((roomSpan % pitch) + pitch) % pitch;
+  values.add(Math.round(rem));
+  values.add(Math.round(rem / 2));
+
+  if (notchSpan && notchSpan > 0) {
+    values.add(Math.round(((notchSpan % pitch) + pitch) % pitch));
+    values.add(Math.round((((roomSpan - notchSpan) % pitch) + pitch) % pitch));
+  }
+
+  return Array.from(values).filter((v) => v >= 0 && v < pitch);
 }
 
 export type MinimizeWasteParams = {
@@ -28,36 +42,21 @@ export type MinimizeWasteParams = {
 export function minimizeWaste(params: MinimizeWasteParams): PlannerResult {
   const square = params.tileWidthMm === params.tileHeightMm;
   const rotations = params.allowRotate && !square ? [false, true] : [false];
-  const grout = Math.max(0, params.groutMm);
-  const tileW0 = params.tileWidthMm;
-  const tileH0 = params.tileHeightMm;
-  if (
-    (Math.ceil(params.room.width / Math.min(tileW0, tileH0)) + 2) *
-      (Math.ceil(params.room.height / Math.min(tileW0, tileH0)) + 2) >
-    8000
-  ) {
-    return computeFromMm(
-      params.room,
-      tileW0,
-      tileH0,
-      grout,
-      params.pattern,
-      0,
-      0,
-      false,
-      params.breakageBuffer
-    );
-  }
+  const grout = Number.isFinite(params.groutMm) ? Math.max(0, params.groutMm) : 0;
 
   let best: PlannerResult | null = null;
 
   for (const rotate of rotations) {
     const tileW = rotate ? params.tileHeightMm : params.tileWidthMm;
     const tileH = rotate ? params.tileWidthMm : params.tileHeightMm;
+    const cols = Math.ceil(params.room.width / tileW) + 2;
+    const rows = Math.ceil(params.room.height / tileH) + 2;
+    if (cols * rows > MAX_OPTIMIZE_TILES) continue;
+
     const pitchX = tileW + grout;
     const pitchY = tileH + grout;
-    const xs = sampleOffsets(pitchX);
-    const ys = sampleOffsets(pitchY);
+    const xs = candidateOffsets(pitchX, params.room.width, params.room.notch?.width);
+    const ys = candidateOffsets(pitchY, params.room.height, params.room.notch?.height);
 
     for (const ox of xs) {
       for (const oy of ys) {
@@ -75,7 +74,10 @@ export function minimizeWaste(params: MinimizeWasteParams): PlannerResult {
         if (
           !best ||
           result.physicalTiles < best.physicalTiles ||
-          (result.physicalTiles === best.physicalTiles && result.wastePct < best.wastePct)
+          (result.physicalTiles === best.physicalTiles && result.wastePct < best.wastePct) ||
+          (result.physicalTiles === best.physicalTiles &&
+            result.wastePct === best.wastePct &&
+            result.cutCount < best.cutCount)
         ) {
           best = result;
         }

@@ -45,23 +45,14 @@
 }
 
 @layer base {
-  :root {
-    --background: var(--color-background);
-    --foreground: var(--color-on-background);
-  }
   * {
     @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
   }
   html {
     @apply font-sans;
   }
-}
-
-@layer base {
   body {
+    @apply bg-background text-foreground;
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans), sans-serif;
@@ -162,9 +153,9 @@
   }
 
   .bg-noise {
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.04'/%3E%3C/svg%3E");
-    background-repeat: repeat;
-    background-attachment: fixed;
+    background-image: radial-gradient(rgba(28, 25, 23, 0.03) 1px, transparent 0);
+    background-size: 24px 24px;
+    background-attachment: scroll;
   }
 
   .ambient-glow-bg {
@@ -176,27 +167,25 @@
   .ambient-glow-bg::after {
     content: "";
     position: fixed;
-    width: 80vw;
-    height: 80vw;
-    max-width: 800px;
-    max-height: 800px;
+    width: 72vw;
+    height: 72vw;
+    max-width: 720px;
+    max-height: 720px;
     border-radius: 50%;
-    filter: blur(140px);
     z-index: -1;
     pointer-events: none;
-    opacity: 0.15;
   }
 
   .ambient-glow-bg::before {
-    top: -20%;
-    left: -20%;
-    background: var(--color-accent);
+    top: -18%;
+    left: -18%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--color-accent) 14%, transparent) 0%, transparent 70%);
   }
 
   .ambient-glow-bg::after {
-    bottom: -20%;
-    right: -20%;
-    background: var(--color-primary-dim);
+    bottom: -18%;
+    right: -18%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--color-primary-dim) 14%, transparent) 0%, transparent 70%);
   }
 }
 
@@ -354,19 +343,25 @@ body {
   animation: page-enter 580ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Scroll-reveal: hidden by default, revealed by IntersectionObserver */
+/* Scroll-reveal: visible on SSR; client marks below-fold elements pending before reveal */
 .scroll-reveal {
-  opacity: 0;
-  transform: translate3d(0, 18px, 0);
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
   transition:
     opacity 500ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scroll-reveal.scroll-reveal-pending {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
   will-change: opacity, transform;
 }
 
 .scroll-reveal.revealed {
   opacity: 1;
   transform: translate3d(0, 0, 0);
+  will-change: auto;
 }
 
 .shimmer-skeleton {
@@ -620,7 +615,8 @@ body {
     animation: none !important;
   }
 
-  .scroll-reveal {
+  .scroll-reveal,
+  .scroll-reveal.scroll-reveal-pending {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
@@ -779,4 +775,55 @@ body {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+}
+
+@media (max-width: 768px) {
+  .bg-noise {
+    background-attachment: scroll;
+  }
+
+  .ambient-glow-bg::before,
+  .ambient-glow-bg::after {
+    display: none;
+  }
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .printable-receipt-root,
+  .printable-receipt-root * {
+    visibility: visible !important;
+  }
+
+  .printable-receipt-root {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .printable-receipt-root .no-print {
+    display: none !important;
+  }
 }

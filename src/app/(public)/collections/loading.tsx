@@ -11,7 +11,6 @@ export default function CollectionsLoading() {
           sizes="100vw"
           className="object-cover opacity-40"
           priority
-          unoptimized
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 via-60% to-background/90" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pb-8 sm:pb-10 w-full">
@@ -33,7 +32,7 @@ export default function CollectionsLoading() {
           <aside className="w-full md:w-64 flex-shrink-0">
             <div className="h-80 rounded-2xl bg-white border border-gray-100 animate-pulse" />
           </aside>
-          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="flex-1 grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div
                 key={idx}

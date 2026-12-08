@@ -25,7 +25,9 @@ export function ProductPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const selected = products.find((p) => p.id === selectedId) ?? null;
 
   const filtered = useMemo(() => {
@@ -42,6 +44,12 @@ export function ProductPicker({
 
   useEffect(() => {
     if (!open) return;
+
+    // Focus search input automatically only on desktop fine-pointer devices to avoid mobile virtual keyboard ambush
+    if (typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches) {
+      searchInputRef.current?.focus();
+    }
+
     const onPointer = (e: MouseEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -56,12 +64,22 @@ export function ProductPicker({
     };
   }, [open]);
 
+  const handleSelect = (id: string) => {
+    onSelect(id);
+    setOpen(false);
+    setQuery("");
+  };
+
   return (
     <div ref={rootRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setActiveIndex(0);
+          setOpen((v) => !v);
+        }}
         aria-expanded={open}
+        aria-haspopup="listbox"
         className="w-full min-h-14 flex items-center gap-3 px-3 py-2 bg-white rounded-xl border border-gray-200 text-left hover:border-accent/50 transition-colors"
       >
         {selected ? (
@@ -85,7 +103,7 @@ export function ProductPicker({
             </span>
           </>
         ) : (
-          <span className="flex-1 text-sm text-gray-400 px-1">Choose a tile</span>
+          <span className="flex-1 text-sm text-gray-500 px-1">Choose a tile</span>
         )}
         <ChevronDown className={`w-4 h-4 text-gray-400 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
@@ -95,31 +113,52 @@ export function ProductPicker({
           <div className="relative p-2 border-b border-gray-100">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
             <input
-              autoFocus
+              ref={searchInputRef}
               type="search"
+              aria-label="Filter tiles by name, size, category, or finish"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActiveIndex(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setActiveIndex((i) => Math.min(i + 1, Math.max(0, filtered.length - 1)));
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setActiveIndex((i) => Math.max(i - 1, 0));
+                } else if (e.key === "Enter" && filtered[activeIndex]) {
+                  e.preventDefault();
+                  handleSelect(filtered[activeIndex].id);
+                }
+              }}
               placeholder="Search name, size, finish…"
               className="w-full pl-8 pr-3 py-2 text-sm rounded-lg bg-gray-50 border border-gray-200 outline-none focus:border-accent"
             />
           </div>
-          <ul className="max-h-72 overflow-y-auto py-1">
+          <ul role="listbox" aria-label="Catalog tiles" className="max-h-72 overflow-y-auto py-1">
             {filtered.length === 0 && (
               <li className="px-4 py-6 text-sm text-gray-500 text-center">No matching tiles.</li>
             )}
-            {filtered.map((product) => {
+            {filtered.map((product, idx) => {
               const isSelected = product.id === selectedId;
+              const isHighlighted = idx === activeIndex;
+              const outOfStock = product.stockSqft <= 0;
+              const lowStock = product.stockSqft > 0 && product.stockSqft <= 100;
+
               return (
-                <li key={product.id}>
+                <li key={product.id} role="option" aria-selected={isSelected}>
                   <button
                     type="button"
-                    onClick={() => {
-                      onSelect(product.id);
-                      setOpen(false);
-                      setQuery("");
-                    }}
-                    className={`w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-accent/5 ${
-                      isSelected ? "bg-accent/10" : ""
+                    onClick={() => handleSelect(product.id)}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    className={`w-full flex items-center gap-3 px-3 py-2 text-left transition-colors ${
+                      isSelected
+                        ? "bg-amber-500/10"
+                        : isHighlighted
+                        ? "bg-gray-50"
+                        : "hover:bg-gray-50"
                     }`}
                   >
                     <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-surface-container">
@@ -135,11 +174,23 @@ export function ProductPicker({
                       <span className="block text-sm font-semibold text-zinc-900 truncate">
                         {product.name}
                       </span>
-                      <span className="block text-[11px] text-gray-500 truncate">
-                        {product.dimensions} · {formatPrice(product.pricePerSqft)}/sq ft
+                      <span className="flex items-center gap-1.5 text-[11px] text-gray-500 truncate">
+                        <span>
+                          {product.dimensions} · {formatPrice(product.pricePerSqft)}/sq ft
+                        </span>
+                        {outOfStock && (
+                          <span className="text-[10px] font-bold text-red-700 bg-red-50 px-1.5 py-0.5 rounded">
+                            Out of stock
+                          </span>
+                        )}
+                        {lowStock && (
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded">
+                            Low
+                          </span>
+                        )}
                       </span>
                     </span>
-                    {isSelected && <Check className="w-4 h-4 text-accent shrink-0" />}
+                    {isSelected && <Check className="w-4 h-4 text-amber-800 shrink-0" />}
                   </button>
                 </li>
               );

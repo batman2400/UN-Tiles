@@ -7,9 +7,7 @@ export { minimizeWaste } from "./optimize";
 export { findBestFitTiles } from "./bestFit";
 export { mm2ToSqft, tileAreaSqft, toMm } from "./units";
 export { polygonToPath, roomPolygon } from "./geometry";
-export type {
-  BestFitCandidate,
-} from "./bestFit";
+export type { BestFitCandidate } from "./bestFit";
 export type {
   LengthUnit,
   NotchCorner,
@@ -25,10 +23,13 @@ export type {
   TileSizeMm,
 } from "./types";
 
+const MAX_PLAN_TILES = 20_000;
+const MAX_GROUT_MM = 25;
+
 function buildRoom(input: PlannerInput): { room: RoomMm } | { error: string } {
   const width = toMm(input.roomWidth, input.unit);
   const height = toMm(input.roomHeight, input.unit);
-  if (width < 1 || height < 1) {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
     return { error: "Enter a room length and width greater than zero." };
   }
 
@@ -38,7 +39,12 @@ function buildRoom(input: PlannerInput): { room: RoomMm } | { error: string } {
 
   const notchWidth = toMm(input.notchWidth, input.unit);
   const notchHeight = toMm(input.notchHeight, input.unit);
-  if (notchWidth < 1 || notchHeight < 1) {
+  if (
+    !Number.isFinite(notchWidth) ||
+    !Number.isFinite(notchHeight) ||
+    notchWidth < 1 ||
+    notchHeight < 1
+  ) {
     return { error: "Enter a notch size greater than zero for an L-shaped room." };
   }
   if (notchWidth >= width || notchHeight >= height) {
@@ -59,11 +65,19 @@ function buildRoom(input: PlannerInput): { room: RoomMm } | { error: string } {
 }
 
 export function planRoom(input: PlannerInput): PlanOutput {
-  if (input.tileWidthMm < 1 || input.tileHeightMm < 1) {
+  if (
+    !Number.isFinite(input.tileWidthMm) ||
+    !Number.isFinite(input.tileHeightMm) ||
+    input.tileWidthMm < 1 ||
+    input.tileHeightMm < 1
+  ) {
     return { ok: false, error: "This tile does not have a usable size." };
   }
-  if (input.groutMm < 0) {
+  if (!Number.isFinite(input.groutMm) || input.groutMm < 0) {
     return { ok: false, error: "Grout cannot be negative." };
+  }
+  if (input.groutMm > MAX_GROUT_MM) {
+    return { ok: false, error: `Grout joint cannot exceed ${MAX_GROUT_MM} mm.` };
   }
 
   const built = buildRoom(input);
@@ -73,7 +87,7 @@ export function planRoom(input: PlannerInput): PlanOutput {
   const tileH = input.rotate ? input.tileWidthMm : input.tileHeightMm;
   const cols = Math.ceil(built.room.width / tileW) + 2;
   const rows = Math.ceil(built.room.height / tileH) + 2;
-  if (cols * rows > 8000) {
+  if (cols * rows > MAX_PLAN_TILES) {
     return {
       ok: false,
       error: "This room is too large to preview at the selected tile size. Check the units and dimensions.",

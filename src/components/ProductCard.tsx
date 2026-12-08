@@ -8,7 +8,12 @@ import { useCart } from "@/context/CartContext";
 import type { Product } from "@/data/products";
 import { productHasParsableSize } from "@/lib/tile-planner";
 
-// ── Component ──────────────────────────────────────────
+const LKR_FORMATTER = new Intl.NumberFormat("en-LK", {
+  style: "currency",
+  currency: "LKR",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
 
 export function ProductCard({
   product,
@@ -19,12 +24,21 @@ export function ProductCard({
 }) {
   const { addToCart } = useCart();
   const [justAdded, setJustAdded] = useState(false);
-  const initialQty = product.stockSqft > 0 ? Math.min(10, product.stockSqft) : 1;
-  const [qty, setQty] = useState(initialQty);
-  const [qtyInput, setQtyInput] = useState(String(initialQty));
+  const defaultQty = product.stockSqft > 0 ? Math.min(10, product.stockSqft) : 1;
+  const syncKey = `${product.id}:${product.stockSqft}`;
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+  const [qty, setQty] = useState(defaultQty);
+  const [qtyInput, setQtyInput] = useState(String(defaultQty));
   const [stockNotice, setStockNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const addedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  if (prevSyncKey !== syncKey) {
+    setPrevSyncKey(syncKey);
+    setQty(defaultQty);
+    setQtyInput(String(defaultQty));
+    setStockNotice(null);
+  }
 
   useEffect(() => {
     return () => {
@@ -39,7 +53,7 @@ export function ProductCard({
     noticeTimerRef.current = setTimeout(() => setStockNotice(null), 3500);
   }, []);
 
-  const isOutOfStock = product.stockSqft === 0;
+  const isOutOfStock = product.stockSqft <= 0;
   const isLowStock = product.stockSqft > 0 && product.stockSqft <= 100;
 
   const commitQtyDraft = useCallback((): number => {
@@ -73,6 +87,8 @@ export function ProductCard({
         category: product.category,
         price_per_sqft: product.pricePerSqft,
         stockSqft: product.stockSqft,
+        dimensions: product.dimensions,
+        finish: product.finish,
       },
       targetQty
     );
@@ -101,7 +117,7 @@ export function ProductCard({
         >
           <Image
             src={product.image || "/tiles/floor_agaria.jpg"}
-            alt={`Buy ${product.name} tile in Sri Lanka`}
+            alt={`${product.name} ${product.dimensions} ${product.finish} ${product.category} tile`}
             fill
             sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
             className="object-cover group-hover:scale-105 transition-transform duration-700"
@@ -111,9 +127,9 @@ export function ProductCard({
 
         {/* Low Stock Badge */}
         {isLowStock && (
-          <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 bg-[#9f403d]/90 backdrop-blur-sm px-3 py-1.5 pointer-events-none">
-            <AlertTriangle className="w-3 h-3 text-white" />
-            <span className="text-[10px] font-bold uppercase tracking-widest text-white">
+          <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-10 flex items-center gap-1 bg-[#9f403d]/90 backdrop-blur-sm px-2 py-1 sm:px-3 sm:py-1.5 rounded-md pointer-events-none">
+            <AlertTriangle className="w-3 h-3 text-white shrink-0" aria-hidden="true" />
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider sm:tracking-widest text-white">
               Low Stock
             </span>
           </div>
@@ -121,24 +137,26 @@ export function ProductCard({
 
         {/* Out of Stock Overlay */}
         {isOutOfStock && (
-          <div className="absolute inset-0 z-10 bg-black/40 flex items-center justify-center pointer-events-none">
-            <span className="text-xs font-bold uppercase tracking-widest text-white/90 bg-black/50 backdrop-blur-sm px-5 py-2.5">
+          <div className="absolute inset-0 z-10 bg-black/45 flex items-center justify-center pointer-events-none">
+            <span className="text-xs font-bold uppercase tracking-widest text-white bg-black/60 backdrop-blur-sm px-4 py-2 rounded-lg">
               Out of Stock
             </span>
           </div>
         )}
 
-        {/* Hover Overlay with Quick Add */}
+        {/* Hover Overlay with Quick Add (hidden from keyboard tab order since bottom Add button is always available) */}
         {!isOutOfStock && (
-          <div className="hidden sm:block">
+          <div className="hidden sm:block" aria-hidden="true">
             <div className="product-card-overlay">
               <button
+                type="button"
+                tabIndex={-1}
                 onClick={handleQuickAdd}
                 disabled={justAdded}
-                className={`overlay-btn px-6 py-3 text-xs font-semibold uppercase tracking-widest transition-colors flex items-center gap-2 ${
+                className={`overlay-btn px-6 py-3 rounded-xl text-xs font-semibold uppercase tracking-widest transition-colors flex items-center gap-2 ${
                   justAdded
-                    ? "bg-primary text-on-primary"
-                    : "bg-white text-on-surface hover:bg-accent hover:text-on-accent"
+                    ? "bg-emerald-700 text-white"
+                    : "bg-white text-on-surface hover:bg-zinc-900 hover:text-white"
                 }`}
               >
                 {justAdded ? (
@@ -160,23 +178,25 @@ export function ProductCard({
 
       {/* Details */}
       <div className="flex flex-1 min-w-0 flex-col p-3 sm:p-5 space-y-1.5 sm:space-y-2">
-        <p className="text-[10px] sm:text-xs uppercase tracking-widest text-accent truncate">{product.category}</p>
+        <p className="text-[10px] sm:text-xs uppercase tracking-widest text-amber-800 font-semibold truncate">
+          {product.category}
+        </p>
         <h3 className="text-sm sm:text-lg font-display font-semibold text-on-surface line-clamp-2 leading-snug min-h-[2.5rem] sm:min-h-[3.25rem]">
-          <Link href={`/collections/${product.id}`} className="hover:text-accent transition-colors">
+          <Link href={`/collections/${product.id}`} className="hover:text-amber-800 transition-colors">
             {product.name}
           </Link>
         </h3>
 
         {/* Metadata row */}
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs text-on-surface-variant">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-on-surface-variant">
           <span className="truncate">{product.dimensions}</span>
-          <span className="w-1 h-1 shrink-0 rounded-full bg-outline-variant" />
+          <span className="w-1 h-1 shrink-0 rounded-full bg-outline-variant" aria-hidden="true" />
           <span className="truncate">{product.finish}</span>
         </div>
         {productHasParsableSize(product.dimensions) && (
           <Link
             href={`/planner?product=${encodeURIComponent(product.id)}`}
-            className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-accent hover:underline w-fit"
+            className="inline-flex items-center py-1 text-[11px] font-semibold uppercase tracking-wider text-amber-800 hover:underline w-fit"
           >
             Plan this room
           </Link>
@@ -189,33 +209,23 @@ export function ProductCard({
           </p>
         )}
 
-        {/* Price + Quick Add row */}
-        <div className="mt-auto flex min-w-0 flex-col gap-2 pt-2 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-col min-w-0">
-            <span className="font-bold text-sm text-on-surface truncate">
-              {new Intl.NumberFormat("en-LK", {
-                style: "currency",
-                currency: "LKR",
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 0,
-              }).format(product.pricePerSqft * qty)}
+        {/* Price + Quick Add */}
+        <div className="mt-auto flex min-w-0 flex-col gap-2.5 pt-2">
+          <div className="flex items-baseline justify-between gap-2 min-w-0">
+            <span className="font-bold text-sm sm:text-base text-on-surface truncate">
+              {LKR_FORMATTER.format(product.pricePerSqft * qty)}
             </span>
-            <span className="text-[10px] text-on-surface-variant truncate">
-              {new Intl.NumberFormat("en-LK", {
-                style: "currency",
-                currency: "LKR",
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 0,
-              }).format(product.pricePerSqft)} / sq&nbsp;ft
+            <span className="text-[10px] sm:text-[11px] text-on-surface-variant shrink-0">
+              {LKR_FORMATTER.format(product.pricePerSqft)}/ft²
             </span>
           </div>
-          <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2 xl:w-auto xl:justify-end">
+          <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2">
             {!isOutOfStock && (
               <div className="relative flex items-center shrink-0">
                 <input
                   type="text"
                   inputMode="numeric"
-                  aria-label="Quantity in square feet"
+                  aria-label={`Quantity in square feet for ${product.name}`}
                   title="Quantity in sq ft"
                   value={qtyInput}
                   onChange={(e) => {
@@ -227,15 +237,17 @@ export function ProductCard({
                       if (parsed >= 1) {
                         setQty(Math.min(parsed, product.stockSqft));
                       }
+                    } else {
+                      setQty(1);
                     }
                   }}
                   onBlur={() => {
                     commitQtyDraft();
                   }}
-                  className="w-12 sm:w-14 xl:w-16 min-h-10 shrink-0 px-1.5 sm:pr-7 sm:pl-2 py-1.5 text-xs font-medium border border-outline/60 bg-transparent rounded-lg outline-none focus:border-accent text-center sm:text-left"
+                  className="w-14 sm:w-16 min-h-10 shrink-0 pl-2 pr-5 sm:pr-7 py-1.5 text-xs font-medium border border-outline/60 bg-transparent rounded-lg outline-none focus:border-accent text-center sm:text-left"
                   disabled={justAdded}
                 />
-                <span className="hidden sm:inline pointer-events-none absolute right-2 text-[9px] font-semibold text-on-surface-variant uppercase">
+                <span className="pointer-events-none absolute right-1.5 sm:right-2 text-[9px] font-semibold text-on-surface-variant uppercase">
                   ft²
                 </span>
               </div>
@@ -244,24 +256,24 @@ export function ProductCard({
               type="button"
               onClick={handleQuickAdd}
               disabled={isOutOfStock || justAdded}
-              className={`flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-4 py-2 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider sm:tracking-widest whitespace-nowrap overflow-hidden rounded-lg xl:flex-initial transition-all duration-300 ${
+              className={`flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap overflow-hidden rounded-lg transition-all duration-300 ${
                 isOutOfStock
-                  ? "bg-surface-container-high text-on-surface-variant/50 cursor-not-allowed w-full"
+                  ? "bg-surface-container-high text-on-surface-variant/60 cursor-not-allowed w-full"
                   : justAdded
-                  ? "bg-emerald-600 text-white"
-                  : "bg-zinc-900 text-white hover:bg-accent shadow-sm"
+                  ? "bg-emerald-700 text-white"
+                  : "bg-zinc-900 text-white hover:bg-zinc-800 shadow-sm"
               }`}
             >
               {isOutOfStock ? (
                 "Sold Out"
               ) : justAdded ? (
                 <>
-                  <Check className="w-3 h-3 shrink-0" />
+                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>Added</span>
                 </>
               ) : (
                 <>
-                  <ShoppingCart className="w-3 h-3 shrink-0" />
+                  <ShoppingCart className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>Add</span>
                 </>
               )}

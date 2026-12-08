@@ -33,17 +33,32 @@ export async function updateUserProfile(rawData: {
   }
 
   // Whitelist only safe mutable columns — role and email are NEVER updated here
-  const { error } = await supabase
+  const { data: updatedRows, error } = await supabase
     .from("profiles")
     .update({
       first_name: data.firstName,
       last_name: data.lastName,
       phone: data.phone,
     })
-    .eq("id", user.id);
+    .eq("id", user.id)
+    .select("id");
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: "Could not update profile. Please try again." };
+  }
+
+  // If the OAuth/new user had no profiles row yet, insert one without setting role
+  if (!updatedRows || updatedRows.length === 0) {
+    const { error: insertErr } = await supabase.from("profiles").insert({
+      id: user.id,
+      email: user.email || "",
+      first_name: data.firstName,
+      last_name: data.lastName,
+      phone: data.phone,
+    });
+    if (insertErr) {
+      return { success: false, error: "Could not create profile record. Please try again." };
+    }
   }
 
   revalidatePath("/profile");

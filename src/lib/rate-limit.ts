@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 interface RateLimitRecord {
   timestamps: number[];
+  expiresAt: number;
 }
 
 const MAX_BUCKETS = 5_000;
@@ -11,28 +12,25 @@ const bucketMap = new Map<string, RateLimitRecord>();
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 let lastCleanup = Date.now();
 
-function cleanup() {
-  const now = Date.now();
+function cleanup(now: number) {
   if (now - lastCleanup < CLEANUP_INTERVAL_MS) return;
-
   lastCleanup = now;
-  const oneHourAgo = now - 60 * 60 * 1000;
 
   for (const [key, record] of bucketMap.entries()) {
-    const freshTimestamps = record.timestamps.filter((ts) => ts > oneHourAgo);
-    if (freshTimestamps.length === 0) {
+    if (record.expiresAt <= now) {
       bucketMap.delete(key);
-    } else {
-      record.timestamps = freshTimestamps;
     }
   }
 }
 
-function resolveClientIp(req: NextRequest): string {
-  const vercelForwarded = req.headers.get("x-vercel-forwarded-for");
-  if (vercelForwarded) {
-    const first = vercelForwarded.split(",")[0]?.trim();
-    if (first) return first;
+export function resolveClientIp(req: Pick<NextRequest, "headers">): string {
+  // Only trust x-vercel-forwarded-for when genuinely running on Vercel
+  if (process.env.VERCEL === "1") {
+    const vercelForwarded = req.headers.get("x-vercel-forwarded-for");
+    if (vercelForwarded) {
+      const first = vercelForwarded.split(",")[0]?.trim();
+      if (first) return first;
+    }
   }
 
   const realIp = req.headers.get("x-real-ip")?.trim();
@@ -51,7 +49,7 @@ function resolveClientIp(req: NextRequest): string {
  * Checks if the request from a given client IP is within rate limits for a given scope.
  */
 export function checkRateLimit(
-  req: NextRequest,
+  req: Pick<NextRequest, "headers">,
   limit: number = 30,
   windowMs: number = 60 * 1000,
   scope: string = "default"
@@ -61,11 +59,11 @@ export function checkRateLimit(
     return { allowed: true, remaining: 999, resetMs: windowMs };
   }
 
-  cleanup();
+  const now = Date.now();
+  cleanup(now);
 
   const ip = resolveClientIp(req);
   const key = `${scope}:${ip}`;
-  const now = Date.now();
   const windowStart = now - windowMs;
 
   let record = bucketMap.get(key);
@@ -76,16 +74,16 @@ export function checkRateLimit(
         bucketMap.delete(oldestKey);
       }
     }
-    record = { timestamps: [] };
+    record = { timestamps: [], expiresAt: now + windowMs };
     bucketMap.set(key, record);
   }
 
-  // Filter timestamps within current window
   record.timestamps = record.timestamps.filter((ts) => ts > windowStart);
 
   if (record.timestamps.length >= limit) {
     const oldest = record.timestamps[0];
     const resetMs = oldest + windowMs - now;
+    record.expiresAt = oldest + windowMs;
     return {
       allowed: false,
       remaining: 0,
@@ -94,10 +92,16 @@ export function checkRateLimit(
   }
 
   record.timestamps.push(now);
+  record.expiresAt = now + windowMs;
 
   return {
     allowed: true,
     remaining: limit - record.timestamps.length,
     resetMs: windowMs,
   };
+}
+
+export function resetRateLimitsForTest(): void {
+  bucketMap.clear();
+  lastCleanup = 0;
 }

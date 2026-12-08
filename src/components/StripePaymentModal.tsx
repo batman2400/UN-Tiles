@@ -1,27 +1,27 @@
 "use client";
 
-import { useState, useEffect, FormEvent, useMemo } from "react";
-import { 
-  Lock, 
-  ShieldCheck, 
-  Sparkles, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Loader2, 
-  X, 
-  ArrowRight, 
-  Copy, 
-  Check, 
-  KeyRound 
+import { useState, useEffect, FormEvent, useMemo, useRef } from "react";
+import {
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  CheckCircle2,
+  AlertTriangle,
+  Loader2,
+  X,
+  ArrowRight,
+  Copy,
+  Check,
+  KeyRound,
 } from "lucide-react";
-import { 
-  Elements, 
-  PaymentElement, 
-  useStripe, 
-  useElements 
+import {
+  Elements,
+  PaymentElement,
+  useStripe,
+  useElements,
 } from "@stripe/react-stripe-js";
 import type { Appearance, StripeElementsOptions } from "@stripe/stripe-js";
-import { getStripeClient } from "@/lib/stripe-client";
+import { getStripeClient, isStripeClientTestMode } from "@/lib/stripe-client";
 import { useModalBehavior } from "@/hooks/useModalBehavior";
 
 interface StripePaymentModalProps {
@@ -65,7 +65,10 @@ function formatCurrency(val: number): string {
   }).format(val);
 }
 
-function stripeReturnUrl(fulfillmentMethod: "pickup" | "delivery", addressId: string | null): string {
+function stripeReturnUrl(
+  fulfillmentMethod: "pickup" | "delivery",
+  addressId: string | null
+): string {
   const url = new URL("/cart", window.location.origin);
   url.searchParams.set("stripe", "return");
   url.searchParams.set("fulfillment", fulfillmentMethod);
@@ -76,17 +79,21 @@ function stripeReturnUrl(fulfillmentMethod: "pickup" | "delivery", addressId: st
 }
 
 function StripePaymentFormInner({
-  totalAmount,
+  displayAmount,
   paymentIntentId,
   fulfillmentMethod,
   addressId,
+  testMode,
+  onProcessingChange,
   onPaymentSuccess,
   onCancel,
 }: {
-  totalAmount: number;
+  displayAmount: number;
   paymentIntentId: string;
   fulfillmentMethod: "pickup" | "delivery";
   addressId: string | null;
+  testMode: boolean;
+  onProcessingChange: (processing: boolean) => void;
   onPaymentSuccess: (paymentIntentId: string) => Promise<void> | void;
   onCancel: () => void;
 }) {
@@ -98,15 +105,33 @@ function StripePaymentFormInner({
   const [isSuccess, setIsSuccess] = useState(false);
   const [confirmedPiId, setConfirmedPiId] = useState<string | null>(null);
   const [copiedNumber, setCopiedNumber] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleCopyCard = (num: string) => {
-    void navigator.clipboard.writeText(num.replace(/\s/g, ""));
-    setCopiedNumber(num);
-    setTimeout(() => setCopiedNumber(null), 2000);
+  useEffect(() => {
+    onProcessingChange(isProcessing);
+  }, [isProcessing, onProcessingChange]);
+
+  useEffect(() => {
+    return () => {
+      onProcessingChange(false);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, [onProcessingChange]);
+
+  const handleCopyCard = async (num: string) => {
+    try {
+      await navigator.clipboard?.writeText(num.replace(/\s/g, ""));
+      setCopiedNumber(num);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedNumber(null), 2000);
+    } catch {
+      // Clipboard API unavailable (e.g. non-HTTPS context) — silently ignore
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isProcessing) return;
 
     if (confirmedPiId) {
       setIsProcessing(true);
@@ -143,7 +168,7 @@ function StripePaymentFormInner({
       });
 
       if (result.error) {
-        setErrorMessage(result.error.message || "Stripe test card authorization failed.");
+        setErrorMessage(result.error.message || "Card authorization failed.");
         setIsProcessing(false);
         return;
       }
@@ -180,7 +205,7 @@ function StripePaymentFormInner({
       if (process.env.NODE_ENV === "development") {
         console.error("Unexpected Stripe confirm error:", err);
       }
-      setErrorMessage("An unexpected error occurred during Stripe confirmation.");
+      setErrorMessage("An unexpected error occurred during payment confirmation.");
       setIsProcessing(false);
     }
   };
@@ -199,7 +224,9 @@ function StripePaymentFormInner({
             Order placed
           </h3>
           <p className="text-xs text-gray-500 max-w-md mx-auto mt-1">
-            Stripe Test Mode authorized the payment and your studio order has been saved.
+            {testMode
+              ? "Stripe Test Mode authorized the payment and your studio order has been saved."
+              : "Stripe authorized the payment and your studio order has been saved."}
           </p>
         </div>
 
@@ -210,11 +237,11 @@ function StripePaymentFormInner({
           </div>
           <div className="flex justify-between pb-2 border-b border-gray-200 text-gray-500">
             <span>Provider</span>
-            <span className="text-zinc-900">Stripe Test Mode</span>
+            <span className="text-zinc-900">{testMode ? "Stripe Test Mode" : "Stripe"}</span>
           </div>
           <div className="flex justify-between text-gray-500">
             <span>Amount paid</span>
-            <span className="text-zinc-900 font-bold">{formatCurrency(totalAmount)}</span>
+            <span className="text-zinc-900 font-bold">{formatCurrency(displayAmount)}</span>
           </div>
         </div>
 
@@ -232,39 +259,41 @@ function StripePaymentFormInner({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-yellow-600" />
-            Stripe test cards
-          </span>
-          <span className="text-[10px] text-gray-400">Click to copy</span>
-        </div>
+      {testMode && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5 text-yellow-600" />
+              Stripe test cards
+            </span>
+            <span className="text-[10px] text-gray-400">Click to copy</span>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {STRIPE_TEST_CARDS.map((card) => (
-            <button
-              key={card.number}
-              type="button"
-              onClick={() => handleCopyCard(card.number)}
-              className="p-3 rounded-2xl border border-gray-200 bg-[#faf8f5] hover:border-yellow-500 hover:bg-yellow-50/50 text-left transition-all group"
-            >
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-yellow-50 text-yellow-800 border border-yellow-200">
-                  {card.badge}
-                </span>
-                {copiedNumber === card.number ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5 text-gray-400 group-hover:text-zinc-700" />
-                )}
-              </div>
-              <p className="text-xs font-mono font-bold text-zinc-900">{card.number}</p>
-              <p className="text-[10px] text-gray-500 mt-0.5 truncate">{card.name}</p>
-            </button>
-          ))}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {STRIPE_TEST_CARDS.map((card) => (
+              <button
+                key={card.number}
+                type="button"
+                onClick={() => void handleCopyCard(card.number)}
+                className="p-3 rounded-2xl border border-gray-200 bg-[#faf8f5] hover:border-yellow-500 hover:bg-yellow-50/50 text-left transition-all group"
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-yellow-50 text-yellow-800 border border-yellow-200">
+                    {card.badge}
+                  </span>
+                  {copiedNumber === card.number ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-gray-400 group-hover:text-zinc-700" />
+                  )}
+                </div>
+                <p className="text-xs font-mono font-bold text-zinc-900">{card.number}</p>
+                <p className="text-[10px] text-gray-500 mt-0.5 truncate">{card.name}</p>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="p-4 bg-[#faf8f5] border border-gray-100 rounded-2xl">
         <PaymentElement
@@ -275,7 +304,7 @@ function StripePaymentFormInner({
       </div>
 
       {errorMessage && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-3.5 flex items-start gap-2.5 text-xs text-red-700">
+        <div role="alert" className="bg-red-50 border border-red-200 rounded-xl p-3.5 flex items-start gap-2.5 text-xs text-red-700">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
           <p className="font-semibold">{errorMessage}</p>
         </div>
@@ -299,12 +328,12 @@ function StripePaymentFormInner({
         ) : (
           <>
             <Lock className="w-4 h-4" />
-            <span>Pay {formatCurrency(totalAmount)}</span>
+            <span>Pay {formatCurrency(displayAmount)}</span>
           </>
         )}
       </button>
 
-      <div className="flex items-center justify-center gap-2 text-[10px] text-gray-400">
+      <div className="flex items-center justify-center gap-2 text-[10px] text-gray-500">
         <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
         <span>Card details stay with Stripe · {paymentIntentId.slice(0, 16)}…</span>
       </div>
@@ -324,22 +353,36 @@ export function StripePaymentModal({
 }: StripePaymentModalProps) {
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [paymentIntentId, setPaymentIntentId] = useState<string | null>(null);
+  const [serverAmountLKR, setServerAmountLKR] = useState<number | null>(null);
+  const [serverTestMode, setServerTestMode] = useState<boolean | null>(null);
   const [isLoadingIntent, setIsLoadingIntent] = useState(false);
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [intentError, setIntentError] = useState<string | null>(null);
   const [isNotConfigured, setIsNotConfigured] = useState(false);
 
-  const stripePromise = getStripeClient();
+  const stripePromise = useMemo(() => getStripeClient(), []);
+  const clientTestMode = isStripeClientTestMode();
+  const effectiveTestMode = serverTestMode ?? clientTestMode;
+
   const cartKey = useMemo(
     () => items.map((item) => `${item.id}:${item.cartQuantitySqft}`).join("|"),
     [items]
   );
 
+  const itemsSnapshotRef = useRef(items);
   useEffect(() => {
-    if (!isOpen || items.length === 0) {
+    itemsSnapshotRef.current = items;
+  }, [items]);
+
+  useEffect(() => {
+    if (!isOpen || !cartKey) {
       setClientSecret(null);
       setPaymentIntentId(null);
+      setServerAmountLKR(null);
+      setServerTestMode(null);
       setIntentError(null);
       setIsNotConfigured(false);
+      setIsProcessingPayment(false);
       return;
     }
 
@@ -360,7 +403,7 @@ export function StripePaymentModal({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            items: items.map((item) => ({
+            items: itemsSnapshotRef.current.map((item) => ({
               product_id: item.id,
               quantity_sqft: item.cartQuantitySqft,
             })),
@@ -382,6 +425,12 @@ export function StripePaymentModal({
 
         setClientSecret(data.clientSecret);
         setPaymentIntentId(data.paymentIntentId);
+        if (typeof data.amountLKR === "number" && Number.isFinite(data.amountLKR)) {
+          setServerAmountLKR(data.amountLKR);
+        }
+        if (typeof data.testMode === "boolean") {
+          setServerTestMode(data.testMode);
+        }
       } catch {
         if (!cancelled) {
           setIntentError("Network error while connecting to Stripe payment service.");
@@ -398,11 +447,15 @@ export function StripePaymentModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, cartKey, stripePromise, items]);
+  }, [isOpen, cartKey, stripePromise]);
 
-  useModalBehavior(isOpen, onClose, isLoadingIntent);
+  const modalLocked = isLoadingIntent || isProcessingPayment;
+  useModalBehavior(isOpen, onClose, modalLocked);
 
   if (!isOpen) return null;
+
+  const displayAmount = serverAmountLKR ?? totalAmount;
+  const priceChanged = serverAmountLKR !== null && serverAmountLKR !== totalAmount;
 
   const appearance: Appearance = {
     theme: "stripe",
@@ -451,13 +504,13 @@ export function StripePaymentModal({
       aria-labelledby="stripe-payment-modal-title"
       className="fixed inset-0 z-[200] overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isLoadingIntent) {
+        if (e.target === e.currentTarget && !modalLocked) {
           onClose();
         }
       }}
     >
-      <div className="relative w-full max-w-xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-gray-100 overflow-hidden text-zinc-900 flex flex-col max-h-[92vh]">
-        <div className="bg-[#faf8f5] border-b border-gray-100 px-4 sm:px-6 py-3 flex items-center justify-between">
+      <div className="relative w-full max-w-xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-gray-100 overflow-hidden text-zinc-900 flex flex-col max-h-[min(92vh,calc(100dvh-1.5rem))]">
+        <div className="bg-[#faf8f5] border-b border-gray-100 px-4 sm:px-6 py-3 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-xl bg-yellow-500 text-zinc-950">
               <Lock className="w-3.5 h-3.5" />
@@ -466,12 +519,18 @@ export function StripePaymentModal({
               <p className="text-[11px] font-bold tracking-widest uppercase text-zinc-900">
                 Secure checkout
               </p>
-              <p className="text-[10px] text-gray-500">Stripe Test Mode · no live charges</p>
+              <p className="text-[10px] text-gray-500">
+                {effectiveTestMode
+                  ? "Stripe Test Mode · no live charges"
+                  : "Encrypted card processing via Stripe"}
+              </p>
             </div>
           </div>
           <button
+            type="button"
+            disabled={modalLocked}
             onClick={onClose}
-            className="text-gray-400 hover:text-zinc-900 p-1 rounded-md hover:bg-gray-100 transition-colors"
+            className="min-h-10 min-w-10 inline-flex items-center justify-center text-gray-400 hover:text-zinc-900 p-1 rounded-md hover:bg-gray-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             aria-label="Close payment"
           >
             <X className="w-5 h-5" />
@@ -491,10 +550,20 @@ export function StripePaymentModal({
             <div className="sm:text-right bg-[#faf8f5] sm:bg-transparent p-3 sm:p-0 rounded-xl border sm:border-none border-gray-100">
               <span className="text-[10px] uppercase font-bold tracking-widest text-gray-500 block">Total due</span>
               <span className="text-xl sm:text-2xl font-mono font-bold text-zinc-900">
-                {formatCurrency(totalAmount)}
+                {formatCurrency(displayAmount)}
               </span>
             </div>
           </div>
+
+          {priceChanged && (
+            <div role="status" className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-start gap-2.5 text-xs text-amber-900">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+              <p>
+                Catalog prices were updated since items were added to your cart. The verified total due is{" "}
+                <strong>{formatCurrency(displayAmount)}</strong>.
+              </p>
+            </div>
+          )}
 
           {isNotConfigured ? (
             <div className="space-y-5">
@@ -559,10 +628,12 @@ export function StripePaymentModal({
           ) : clientSecret && stripePromise ? (
             <Elements stripe={stripePromise} options={options}>
               <StripePaymentFormInner
-                totalAmount={totalAmount}
+                displayAmount={displayAmount}
                 paymentIntentId={paymentIntentId || "pi_unknown"}
                 fulfillmentMethod={fulfillmentMethod}
                 addressId={addressId}
+                testMode={effectiveTestMode}
+                onProcessingChange={setIsProcessingPayment}
                 onPaymentSuccess={onPaymentSuccess}
                 onCancel={onClose}
               />

@@ -1,51 +1,80 @@
 import Image from "next/image";
-import { preload } from "react-dom";
 import type { Metadata } from "next";
 import { Star } from "lucide-react";
 import { ParallaxLayer } from "@/components/ParallaxLayer";
 import { ScrollReveal } from "@/components/ScrollReveal";
 import { StatsCounter } from "@/components/StatsCounter";
+import { buildBreadcrumbJsonLd, buildPageMetadata, safeJsonLd } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "About Us",
+export const revalidate = 86400;
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "About UN Tiles — Tile Importer in Colombo Since 2004",
   description:
-    "UN Tiles (Unicorn Enterprises) — since 2004, Sri Lanka's trusted importer of premium ceramic tiles and sanitary ware. 20+ years of experience, 1000+ satisfied customers.",
-  alternates: { canonical: "/about" },
-  openGraph: {
-    title: "About UN Tiles | Our Story",
-    description:
-      "Since 2004, Sri Lanka's trusted importer of premium ceramic tiles and sanitary ware. Sourcing from China, Vietnam, India, and Lanka Tiles.",
-    url: "https://www.untiles.com/about",
+    "UN Tiles (Unicorn Enterprises) — since 2004, Sri Lanka's trusted importer of porcelain floor tiles, wall tiles, mosaics, and pool tiles. 20+ years of experience and 1,000+ satisfied customers.",
+  path: "/about",
+  ogTitle: "About UN Tiles | Colombo Tile Importer Since 2004",
+  ogDescription:
+    "Since 2004, Sri Lanka's trusted importer of premium ceramic and porcelain tiles sourced from China, Vietnam, India, and Lanka Tiles.",
+});
+
+const aboutFaqs = [
+  {
+    question: "What makes UN Tiles different from other tile suppliers?",
+    answer:
+      "With over 20 years of experience, we combine global sourcing from 4 countries with local expertise. Every tile in our collection is hand-selected for quality, durability, and design merit — and priced competitively for the Sri Lankan market.",
   },
-};
+  {
+    question: "Who are UN Tiles' customers?",
+    answer:
+      "We serve homeowners, interior designers, architects, contractors, and property developers across Sri Lanka — from single-room renovations to large-scale commercial projects.",
+  },
+  {
+    question: "What tile finishes and sizes are available?",
+    answer:
+      "We stock matte, glossy, rustic, and polished finishes in a wide range of sizes — from small mosaic tiles to large-format porcelain slabs. Browse our collections page to filter by category.",
+  },
+  {
+    question: "Does UN Tiles offer project consultation?",
+    answer:
+      "Yes. Visit our Colombo showroom or use our online contact form to speak with a design consultant who can help you select the right tiles for your project's requirements and budget.",
+  },
+];
 
 export default function About() {
-  preload("/images/about.jpg", { as: "image", fetchPriority: "high" });
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "About", path: "/about" },
+  ]);
+
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: aboutFaqs.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
+  };
 
   return (
     <div className="flex flex-col min-h-screen">
-      
       {/* ══════ HERO ══════ */}
-      <section
-        className="relative h-[70svh] min-h-[420px] md:h-[85vh] flex items-center justify-center bg-background overflow-hidden pt-24 sm:pt-32"
-        style={{
-          backgroundImage: "url(/images/about.jpg)",
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-        }}
-      >
+      <section className="relative h-[70svh] min-h-[420px] md:h-[85vh] flex items-center justify-center bg-zinc-900 overflow-hidden pt-24 sm:pt-32">
         <ParallaxLayer
           speed={0.2}
           maxOffset={64}
           className="absolute -inset-x-0 -top-[10%] h-[120%] w-full"
         >
-          <Image 
-            src="/images/about.jpg" 
-            alt="Monolith Texture" 
-            fill 
+          <Image
+            src="/images/about.jpg"
+            alt="UN Tiles Colombo Showroom Architectural Tile Texture"
+            fill
             sizes="100vw"
             priority
-            unoptimized
             className="object-cover object-center"
           />
         </ParallaxLayer>
@@ -87,18 +116,17 @@ export default function About() {
           </div>
         </div>
         <ScrollReveal delay={150}>
-          <div className="relative aspect-[4/5] bg-surface-container overflow-hidden premium-shadow-lg">
+          <div className="relative aspect-[4/5] rounded-xl bg-surface-container overflow-hidden premium-shadow-lg">
             <ParallaxLayer
               speed={0.12}
               maxOffset={50}
               className="absolute -inset-x-0 -top-[12%] h-[124%] w-full"
             >
-              <Image 
-                src="/images/landing_hero.jpg" 
-                alt="Studio Process" 
-                fill 
+              <Image
+                src="/images/landing_hero.jpg"
+                alt="UN Tiles curated porcelain and ceramic tile display"
+                fill
                 sizes="(max-width: 768px) 100vw, 50vw"
-                unoptimized
                 className="object-cover"
               />
             </ParallaxLayer>
@@ -111,11 +139,11 @@ export default function About() {
         <div className="max-w-7xl mx-auto">
           <ScrollReveal>
             <div className="text-center mb-12">
-              <p className="text-sm uppercase tracking-[0.2em] text-accent font-semibold mb-3">Customer Reviews</p>
+              <p className="text-sm uppercase tracking-[0.2em] text-amber-800 font-semibold mb-3">Customer Reviews</p>
               <h2 className="text-3xl md:text-4xl font-display font-bold tracking-tight text-on-surface">What Our Customers Say</h2>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-sm text-on-surface-variant">
                 <div className="inline-flex items-center gap-2">
-                  <span className="text-amber-400 text-lg">★★★★★</span>
+                  <span className="text-amber-600 text-lg" aria-label="5 out of 5 stars">★★★★★</span>
                   <span className="font-semibold text-on-surface">5.0</span>
                 </div>
                 <span aria-hidden="true">·</span>
@@ -130,14 +158,14 @@ export default function About() {
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4 mb-4">
                   <div className="min-w-0">
                     <p className="font-semibold text-on-surface">Tharushi Himadhya</p>
-                    <p className="text-sm text-on-surface-variant mt-1 break-words">Local Guide · 172 reviews · 10 photos · 2 months ago</p>
+                    <p className="text-sm text-on-surface-variant mt-1 break-words">Local Guide · Verified Google Review</p>
                   </div>
-                  <div className="inline-flex items-center gap-0.5 text-amber-400 text-sm">
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                  <div className="inline-flex items-center gap-0.5 text-amber-600 text-sm" aria-label="5 out of 5 stars">
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
                   </div>
                 </div>
                 <p className="text-on-surface-variant leading-relaxed">The service was excellent, and I’m very satisfied with the overall experience. Highly recommended!</p>
@@ -148,15 +176,15 @@ export default function About() {
               <div className="rounded-[1.5rem] md:rounded-[2rem] border border-outline bg-surface-container p-5 sm:p-8 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4 mb-4">
                   <div className="min-w-0">
-                    <p className="font-semibold text-on-surface">sahan dilshan weerasinghe</p>
-                    <p className="text-sm text-on-surface-variant mt-1 break-words">Local Guide · 172 reviews · 729 photos · 6 years ago</p>
+                    <p className="font-semibold text-on-surface">Sahan Dilshan Weerasinghe</p>
+                    <p className="text-sm text-on-surface-variant mt-1 break-words">Local Guide · Verified Google Review</p>
                   </div>
-                  <div className="inline-flex items-center gap-0.5 text-amber-400 text-sm">
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                  <div className="inline-flex items-center gap-0.5 text-amber-600 text-sm" aria-label="5 out of 5 stars">
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
                   </div>
                 </div>
                 <p className="text-on-surface-variant leading-relaxed">You can buy high quality tiles and bathroom wear</p>
@@ -168,14 +196,14 @@ export default function About() {
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4 mb-4">
                   <div className="min-w-0">
                     <p className="font-semibold text-on-surface">Mahil Fernando</p>
-                    <p className="text-sm text-on-surface-variant mt-1 break-words">Local Guide · 21 reviews · 30 photos · 6 years ago</p>
+                    <p className="text-sm text-on-surface-variant mt-1 break-words">Local Guide · Verified Google Review</p>
                   </div>
-                  <div className="inline-flex items-center gap-0.5 text-amber-400 text-sm">
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                  <div className="inline-flex items-center gap-0.5 text-amber-600 text-sm" aria-label="5 out of 5 stars">
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
+                    <Star className="w-4 h-4 fill-amber-600 text-amber-600" aria-hidden="true" />
                   </div>
                 </div>
                 <p className="text-on-surface-variant leading-relaxed">Highly recommended</p>
@@ -187,7 +215,7 @@ export default function About() {
             <a
               href="https://www.google.com/maps/place/Unicorn+enterprises/@6.8823419,79.8782596,17z/data=!4m14!1m5!8m4!1e3!2s115182345948015479158!3m1!1e1!3m7!1s0x3ae25bea34d46f43:0xff138b19444c3466!8m2!3d6.8823419!4d79.8808345!9m1!1b1!16s%2Fg%2F11jgtbkjph?entry=ttu&g_ep=EgoyMDI2MDgwNS4xIKXMDSoASAFQAw%3D%3D"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex items-center justify-center rounded-full border border-outline px-6 py-3 text-sm font-semibold text-on-surface transition hover:bg-accent/5"
             >
               View all reviews on Google
@@ -236,57 +264,27 @@ export default function About() {
             </div>
           </ScrollReveal>
           <div className="grid gap-8 md:grid-cols-2">
-            <ScrollReveal>
-              <div>
-                <h3 className="font-semibold text-on-surface text-lg mb-2">What makes UN Tiles different from other tile suppliers?</h3>
-                <p className="text-on-surface-variant leading-relaxed">
-                  With over 20 years of experience, we combine global sourcing from 4 countries with local expertise. Every tile in our collection is hand-selected for quality, durability, and design merit — and priced competitively for the Sri Lankan market.
-                </p>
-              </div>
-            </ScrollReveal>
-            <ScrollReveal delay={100}>
-              <div>
-                <h3 className="font-semibold text-on-surface text-lg mb-2">Who are UN Tiles&apos; customers?</h3>
-                <p className="text-on-surface-variant leading-relaxed">
-                  We serve homeowners, interior designers, architects, contractors, and property developers across Sri Lanka — from single-room renovations to large-scale commercial projects.
-                </p>
-              </div>
-            </ScrollReveal>
-            <ScrollReveal delay={200}>
-              <div>
-                <h3 className="font-semibold text-on-surface text-lg mb-2">What tile finishes and sizes are available?</h3>
-                <p className="text-on-surface-variant leading-relaxed">
-                  We stock matte, glossy, rustic, and polished finishes in a wide range of sizes — from small mosaic tiles to large-format porcelain slabs. Browse our collections page to filter by category.
-                </p>
-              </div>
-            </ScrollReveal>
-            <ScrollReveal delay={300}>
-              <div>
-                <h3 className="font-semibold text-on-surface text-lg mb-2">Does UN Tiles offer project consultation?</h3>
-                <p className="text-on-surface-variant leading-relaxed">
-                  Yes. Visit our Colombo showroom or use our online contact form to speak with a design consultant who can help you select the right tiles for your project&apos;s requirements and budget.
-                </p>
-              </div>
-            </ScrollReveal>
+            {aboutFaqs.map((item, idx) => (
+              <ScrollReveal key={item.question} delay={idx * 100}>
+                <div>
+                  <h3 className="font-semibold text-on-surface text-lg mb-2">{item.question}</h3>
+                  <p className="text-on-surface-variant leading-relaxed">{item.answer}</p>
+                </div>
+              </ScrollReveal>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* BreadcrumbList JSON-LD */}
+      {/* BreadcrumbList & FAQPage JSON-LD */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "BreadcrumbList",
-            itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: "https://www.untiles.com" },
-              { "@type": "ListItem", position: 2, name: "About", item: "https://www.untiles.com/about" },
-            ],
-          }),
-        }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }}
       />
-
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }}
+      />
     </div>
   );
 }

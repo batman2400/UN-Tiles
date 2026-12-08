@@ -4,10 +4,18 @@ let stripeClient: Stripe | null = null;
 
 function readStripeSecretKey(): string | null {
   const secretKey = process.env.STRIPE_SECRET_KEY?.trim().replace(/^["']|["']$/g, "");
-  if (!secretKey || secretKey.startsWith("sk_test_your_")) {
+  if (!secretKey || secretKey.startsWith("sk_test_your_") || !secretKey.startsWith("sk_")) {
     return null;
   }
   return secretKey;
+}
+
+export function isStripeTestMode(): boolean {
+  const secretKey = readStripeSecretKey();
+  if (!secretKey) {
+    return process.env.NODE_ENV !== "production";
+  }
+  return secretKey.startsWith("sk_test_");
 }
 
 export function getStripeServerClient(): Stripe | null {

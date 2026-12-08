@@ -1,14 +1,24 @@
-import { Suspense } from "react";
-import { preload } from "react-dom";
 import type { Metadata } from "next";
 import { getCatalogData } from "@/data/products";
 import { CollectionsClient } from "./CollectionsClient";
-import CollectionsLoading from "./loading";
+import {
+  buildBreadcrumbJsonLd,
+  buildMerchantReturnPolicy,
+  buildOfferShippingDetails,
+  buildPageMetadata,
+  ORG_ID,
+  safeJsonLd,
+  SITE_URL,
+  toAbsoluteImageUrl,
+} from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Buy Tiles in Sri Lanka | Floor, Wall & Porcelain Collections",
+export const revalidate = 86400;
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "Buy Tiles in Sri Lanka — Floor, Wall & Mosaic Catalog",
   description:
-    "Purchase premium tiles in Sri Lanka at UN Tiles. Browse 50+ curated floor tiles, wall tiles, and porcelain slabs with transparent per-sqft pricing in LKR. Islandwide delivery & Colombo showroom.",
+    "Browse 51+ curated floor tiles, wall tiles, mosaics, and pool tiles in Sri Lanka with transparent per-sqft LKR pricing (LKR 1,500–3,500/sq ft), Colombo 05 showroom, and islandwide delivery.",
+  path: "/collections",
   keywords: [
     "buy tiles in sri lanka",
     "purchase tiles in sri lanka",
@@ -21,92 +31,72 @@ export const metadata: Metadata = {
     "order tiles online sri lanka",
     "vitrified tiles sri lanka",
   ],
-  alternates: { canonical: "/collections" },
-  openGraph: {
-    title: "Buy Tiles in Sri Lanka | Floor & Wall Collections | UN Tiles",
-    description:
-      "Purchase premium floor tiles, wall tiles, and porcelain slabs in Sri Lanka. Wholesale & retail LKR pricing with nationwide delivery.",
-    url: "https://www.untiles.com/collections",
-  },
-};
+});
 
-export default function Collections() {
-  preload("/images/contact_hero_v6.jpg", { as: "image", fetchPriority: "high" });
-
-  return (
-    <Suspense fallback={<CollectionsLoading />}>
-      <CollectionsContent />
-    </Suspense>
-  );
-}
-
-async function CollectionsContent() {
+export default async function Collections() {
   const { allProducts, categories } = await getCatalogData();
+  const shippingDetails = buildOfferShippingDetails();
+  const returnPolicy = buildMerchantReturnPolicy();
 
   const itemListJsonLd = {
     "@context": "https://schema.org",
     "@type": "ItemList",
     name: "UN Tiles Product Collections",
     description:
-      "Browse premium architectural tiles — floor tiles, wall tiles, porcelain slabs, and ceramic finishes.",
+      "Browse architectural floor tiles, wall tiles, mosaics, and pool tiles in Sri Lanka.",
     numberOfItems: allProducts.length,
-    itemListElement: allProducts.slice(0, 50).map((product, index) => ({
+    itemListElement: allProducts.map((product, index) => ({
       "@type": "ListItem",
       position: index + 1,
+      url: `${SITE_URL}/collections/${product.id}`,
       item: {
         "@type": "Product",
         name: product.name,
+        sku: product.sku || product.id,
+        url: `${SITE_URL}/collections/${product.id}`,
         description: `${product.name} — ${product.dimensions}, ${product.finish} finish. ${product.category} tile.`,
-        image: (product.image || "/tiles/floor_agaria.jpg").startsWith("http")
-          ? product.image
-          : `https://www.untiles.com${product.image || "/tiles/floor_agaria.jpg"}`,
+        image: toAbsoluteImageUrl(product.image),
         category: product.category,
+        brand: { "@type": "Brand", name: "UN Tiles" },
         offers: {
           "@type": "Offer",
+          url: `${SITE_URL}/collections/${product.id}`,
           price: product.pricePerSqft,
           priceCurrency: "LKR",
-          unitText: "per sq ft",
+          priceValidUntil: "2027-12-31",
+          itemCondition: "https://schema.org/NewCondition",
+          priceSpecification: {
+            "@type": "UnitPriceSpecification",
+            price: product.pricePerSqft,
+            priceCurrency: "LKR",
+            unitText: "sq ft",
+          },
           availability:
             product.stockSqft > 0
               ? "https://schema.org/InStock"
               : "https://schema.org/OutOfStock",
-          seller: {
-            "@type": "Organization",
-            name: "UN Tiles",
-          },
+          shippingDetails,
+          hasMerchantReturnPolicy: returnPolicy,
+          seller: { "@id": ORG_ID },
         },
       },
     })),
   };
 
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      {
-        "@type": "ListItem",
-        position: 1,
-        name: "Home",
-        item: "https://www.untiles.com",
-      },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "Collections",
-        item: "https://www.untiles.com/collections",
-      },
-    ],
-  };
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Collections", path: "/collections" },
+  ]);
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd).replace(/</g, "\\u003c") }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(itemListJsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, "\\u003c") }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }}
       />
       <CollectionsClient
         allProducts={allProducts}

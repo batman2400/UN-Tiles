@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { isVisionConfigured } from "@/lib/visual-search/gemini-scene";
 import { VisualSearchClient } from "./VisualSearchClient";
+import { buildBreadcrumbJsonLd, buildPageMetadata, safeJsonLd, SITE_URL } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "AI Tiles Finder in Sri Lanka | Visual Tile Matcher & Design Advisor",
+export const metadata: Metadata = buildPageMetadata({
+  title: "AI Tiles Finder Sri Lanka — Visual Tile Matcher",
   description:
-    "Sri Lanka's #1 AI Tiles Finder. Upload a photo of any room or tile texture and let our visual AI instantly find matching floor and wall tiles available to purchase in Sri Lanka with islandwide delivery.",
+    "Upload a photo of any room or tile texture and let UN Tiles' multimodal visual AI find matching floor tiles, wall tiles, mosaics, and pool tiles in Sri Lanka with transparent LKR pricing.",
+  path: "/visual-search",
   keywords: [
     "ai tiles finder in sri lanka",
     "ai tile finder",
@@ -17,28 +19,39 @@ export const metadata: Metadata = {
     "room tile visualizer sri lanka",
     "buy tiles in sri lanka",
   ],
-  alternates: { canonical: "/visual-search" },
-  openGraph: {
-    title: "AI Tiles Finder in Sri Lanka | UN Tiles",
-    description:
-      "Upload a photo and let Sri Lanka's #1 AI Tiles Finder match floor and wall tiles instantly.",
-    url: "https://www.untiles.com/visual-search",
-  },
-};
+});
 
 export const revalidate = 86400; // Cache visual search shell statically for 24 hours
+
+const faqItems = [
+  {
+    question: "How does the AI Tiles Finder in Sri Lanka work?",
+    answer:
+      "UN Tiles provides a multimodal AI Tiles Finder at untiles.com/visual-search. Upload a photo of your room, swatch, or design inspiration to discover matching floor, wall, mosaic, and pool tiles in our Sri Lanka catalog with transparent LKR pricing.",
+  },
+  {
+    question: "What visual features does the AI Tiles Finder analyze?",
+    answer:
+      "Our AI model analyzes color palette, surface texture, glaze finish, and architectural lighting in your image, comparing it against high-dimensional vector embeddings of our live inventory in Sri Lanka.",
+  },
+  {
+    question: "Can I buy the tiles matched by the AI finder online in Sri Lanka?",
+    answer:
+      "Yes. Once the AI Tiles Finder recommends matching tiles, you can calculate the exact square footage needed using our Smart Tile Planner, add them to your cart, and order online with islandwide delivery across Sri Lanka.",
+  },
+];
 
 export default function VisualSearchPage() {
   const webAppJsonLd = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name: "Sri Lanka AI Tiles Finder - UN Tiles",
-    url: "https://www.untiles.com/visual-search",
+    name: "AI Tiles Finder — UN Tiles Sri Lanka",
+    url: `${SITE_URL}/visual-search`,
     applicationCategory: "DesignApplication",
     operatingSystem: "All",
     browserRequirements: "Requires modern web browser with camera or upload support",
     description:
-      "Sri Lanka's #1 AI Tiles Finder. Upload a photo of your room or inspiration tile swatch to find matching floor and wall tiles instantly with visual AI.",
+      "Multimodal AI Tiles Finder in Sri Lanka. Upload a photo of your room or inspiration tile swatch to match floor, wall, mosaic, and pool tiles in stock.",
     offers: {
       "@type": "Offer",
       price: "0",
@@ -55,68 +68,65 @@ export default function VisualSearchPage() {
   const faqJsonLd = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: [
-      {
-        "@type": "Question",
-        name: "What is the best AI tiles finder in Sri Lanka?",
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: "UN Tiles offers Sri Lanka's premier AI Tiles Finder. Users can upload a photo of their space, swatch, or inspirational concept to instantly discover matching porcelain and ceramic tiles available in Sri Lanka with transparent LKR pricing.",
-        },
+    mainEntity: faqItems.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
       },
-      {
-        "@type": "Question",
-        name: "How does the AI Tiles Finder match tiles?",
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: "Our AI model analyzes color palette, surface texture, glaze finish, and architectural lighting in your image, comparing it against high-dimensional vector embeddings of our live inventory in Sri Lanka.",
-        },
-      },
-      {
-        "@type": "Question",
-        name: "Can I buy the tiles matched by the AI finder online in Sri Lanka?",
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: "Yes, once the AI Tiles Finder recommends matching tiles, you can calculate the exact square footage needed using our Smart Planner, add them to your cart, and purchase online with islandwide delivery across Sri Lanka.",
-        },
-      },
-    ],
+    })),
   };
 
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      {
-        "@type": "ListItem",
-        position: 1,
-        name: "Home",
-        item: "https://www.untiles.com",
-      },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "AI Tiles Finder in Sri Lanka",
-        item: "https://www.untiles.com/visual-search",
-      },
-    ],
-  };
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "AI Tiles Finder in Sri Lanka", path: "/visual-search" },
+  ]);
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(webAppJsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }}
       />
       <VisualSearchClient visionEnabled={isVisionConfigured()} />
+
+      {/* Visible FAQ Section (1:1 parity with FAQPage JSON-LD) */}
+      <section className="bg-background pb-16 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-4xl mx-auto border-t border-outline/30 pt-12 space-y-6">
+          <h2 className="text-2xl sm:text-3xl font-display font-bold text-on-surface text-center">
+            AI Tiles Finder — Frequently Asked Questions
+          </h2>
+          <div className="space-y-3">
+            {faqItems.map((item) => (
+              <details
+                key={item.question}
+                className="group rounded-2xl border border-outline/30 bg-white/80 overflow-hidden"
+              >
+                <summary className="flex items-center justify-between cursor-pointer list-none [&::-webkit-details-marker]:hidden px-5 sm:px-6 py-4 text-left">
+                  <span className="font-semibold text-on-surface text-sm sm:text-base pr-4">
+                    {item.question}
+                  </span>
+                  <span aria-hidden="true" className="text-amber-800 text-xl font-light group-open:rotate-45 transition-transform">
+                    +
+                  </span>
+                </summary>
+                <div className="px-5 sm:px-6 pb-5">
+                  <p className="text-sm text-on-surface-variant leading-relaxed">{item.answer}</p>
+                </div>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
     </>
   );
 }

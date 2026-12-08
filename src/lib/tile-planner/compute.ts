@@ -15,13 +15,18 @@ export function computeFromMm(
   rotate: boolean,
   breakageBuffer: number
 ): PlannerResult {
+  const safeGrout = Number.isFinite(groutMm) ? Math.max(0, groutMm) : 0;
+  const safeOffsetX = Number.isFinite(offsetXMm) ? offsetXMm : 0;
+  const safeOffsetY = Number.isFinite(offsetYMm) ? offsetYMm : 0;
+  const safeBufferInput = Number.isFinite(breakageBuffer) ? breakageBuffer : 0;
+
   const tiles = layoutTiles(room, {
     tileWidthMm,
     tileHeightMm,
-    groutMm,
+    groutMm: safeGrout,
     pattern,
-    offsetXMm,
-    offsetYMm,
+    offsetXMm: safeOffsetX,
+    offsetYMm: safeOffsetY,
   });
 
   const { packedCutTiles, pairedCutIds } = packCuts(tiles, tileWidthMm, tileHeightMm);
@@ -37,11 +42,11 @@ export function computeFromMm(
       ? Math.max(0, (purchasedTileAreaMm2 - usedTileAreaMm2) / purchasedTileAreaMm2)
       : 0;
   const areaSqft = tileAreaSqft(tileWidthMm, tileHeightMm);
-  const buffer = Math.min(0.1, Math.max(0, breakageBuffer));
+  const buffer = Math.min(0.1, Math.max(0, safeBufferInput));
   const recommendedSqft =
     physicalTiles > 0 ? Math.ceil(physicalTiles * areaSqft * (1 + buffer)) : 0;
-  const pitchXMm = tileWidthMm + Math.max(0, groutMm);
-  const pitchYMm = tileHeightMm + Math.max(0, groutMm);
+  const pitchXMm = tileWidthMm + safeGrout;
+  const pitchYMm = tileHeightMm + safeGrout;
 
   return {
     ok: true,
@@ -52,8 +57,8 @@ export function computeFromMm(
     tileHeightMm,
     pitchXMm,
     pitchYMm,
-    offsetXMm: ((offsetXMm % pitchXMm) + pitchXMm) % pitchXMm,
-    offsetYMm: ((offsetYMm % pitchYMm) + pitchYMm) % pitchYMm,
+    offsetXMm: ((safeOffsetX % pitchXMm) + pitchXMm) % pitchXMm,
+    offsetYMm: ((safeOffsetY % pitchYMm) + pitchYMm) % pitchYMm,
     rotate,
     fullCount,
     cutCount,

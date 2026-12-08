@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
-import { getRawCatalogPayload } from "@/data/products";
+import { getRawCatalogPayloadWithSource } from "@/data/products";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const payload = await getRawCatalogPayload({ remote: true });
+  const { payload, isFallback } = await getRawCatalogPayloadWithSource({ remote: true });
 
   return NextResponse.json(payload, {
     headers: {
-      "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+      "Cache-Control": isFallback
+        ? "no-store"
+        : "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
     },
   });
 }

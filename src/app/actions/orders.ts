@@ -53,12 +53,20 @@ export async function cancelCustomerOrder(rawInput: {
     };
   }
 
-  const { data: existingOrder } = await supabase
+  const { data: existingOrder, error: fetchErr } = await supabase
     .from("orders")
     .select("payment_status, payment_details")
     .eq("id", orderId)
     .eq("user_id", user.id)
     .maybeSingle();
+
+  if (fetchErr) {
+    console.error("[cancelCustomerOrder] Failed to fetch order payment status:", fetchErr);
+    return {
+      success: false,
+      error: "Could not verify order payment state before cancelling. Please try again.",
+    };
+  }
 
   const { data, error } = await supabase.rpc("cancel_customer_order", {
     p_order_id: orderId,
@@ -73,12 +81,20 @@ export async function cancelCustomerOrder(rawInput: {
   }
 
   let nextPaymentStatus: string | undefined;
-  if (existingOrder?.payment_status === "Paid") {
-    const refundOutcome = await refundPaidOrder(
-      orderId,
-      existingOrder.payment_details as Record<string, unknown> | null
-    );
-    nextPaymentStatus = refundOutcome.paymentStatus;
+  const wasPaid =
+    existingOrder?.payment_status === "Paid" || data?.payment_status === "Paid";
+
+  if (wasPaid) {
+    try {
+      const refundOutcome = await refundPaidOrder(
+        orderId,
+        (existingOrder?.payment_details ?? data?.payment_details) as Record<string, unknown> | null
+      );
+      nextPaymentStatus = refundOutcome.paymentStatus;
+    } catch (refundErr) {
+      console.error(`[cancelCustomerOrder] Refund helper failed for ${orderId}:`, refundErr);
+      nextPaymentStatus = "Refund Pending";
+    }
   }
 
   try {
@@ -86,6 +102,9 @@ export async function cancelCustomerOrder(rawInput: {
     revalidatePath("/");
     revalidatePath("/collections");
     revalidatePath("/collections/[id]", "page");
+    revalidatePath("/collections/category/[slug]", "page");
+    revalidatePath("/tile-prices-sri-lanka");
+    revalidatePath("/llms-full.txt");
     revalidatePath("/planner");
     revalidatePath("/profile");
     revalidatePath("/admin");

@@ -24,6 +24,10 @@ export function StatsCounter({
   const ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    setCount(end);
+  }, [end]);
+
+  useEffect(() => {
     const el = ref.current;
     if (!el || hasAnimatedRef.current) return;
 
@@ -41,7 +45,7 @@ export function StatsCounter({
           hasAnimatedRef.current = true;
           observer.unobserve(el);
 
-          const startCount = end <= 10 ? end : Math.max(1, Math.round(end * 0.6));
+          const startCount = end <= 10 ? end : Math.max(1, Math.round(end * 0.85));
           if (startCount === end) return;
 
           const startTime = performance.now();
@@ -59,7 +63,7 @@ export function StatsCounter({
           rafId = requestAnimationFrame(tick);
         }
       },
-      { threshold: 0.2 }
+      { threshold: 0.15 }
     );
 
     observer.observe(el);
@@ -80,7 +84,7 @@ export function StatsCounter({
       </div>
       <div
         className={`text-xs md:text-sm uppercase tracking-widest font-semibold ${
-          dark ? "text-white/60" : "text-slate-600"
+          dark ? "text-white/75" : "text-slate-600"
         }`}
       >
         {label}

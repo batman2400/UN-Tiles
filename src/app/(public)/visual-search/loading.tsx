@@ -12,7 +12,6 @@ export default function VisualSearchLoading() {
           sizes="100vw"
           className="object-cover opacity-40"
           priority
-          unoptimized
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 via-60% to-background/90" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pb-8 sm:pb-10 w-full">

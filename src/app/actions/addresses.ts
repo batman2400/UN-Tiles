@@ -4,11 +4,15 @@ import { z } from "zod";
 import { createClient } from "@/utils/supabase/server";
 import type { SavedAddress } from "@/lib/address";
 
+const MAX_ADDRESSES_PER_USER = 20;
+
 const addressSchema = z.object({
   label: z.string().trim().max(80).optional().default("Home"),
   line1: z.string().trim().min(1, "Enter a street address.").max(200),
-  line2: z.string().trim().max(200).optional().default(""),
+  line2: z.string().trim().max(250).optional().default(""),
 });
+
+const addressIdSchema = z.string().uuid("Invalid address identifier.");
 
 function asSavedAddress(row: {
   id: string;
@@ -47,7 +51,8 @@ export async function listAddresses(): Promise<{
     .order("created_at", { ascending: false });
 
   if (error) {
-    return { success: false, addresses: [], error: error.message };
+    console.error("[listAddresses] DB error:", error);
+    return { success: false, addresses: [], error: "Could not load saved addresses." };
   }
 
   return { success: true, addresses: (data ?? []).map(asSavedAddress) };
@@ -72,6 +77,18 @@ export async function createAddress(raw: {
     return { success: false, error: "Authentication required. Please log in." };
   }
 
+  const { count } = await supabase
+    .from("addresses")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", user.id);
+
+  if (typeof count === "number" && count >= MAX_ADDRESSES_PER_USER) {
+    return {
+      success: false,
+      error: `You can save up to ${MAX_ADDRESSES_PER_USER} addresses. Delete an older address first.`,
+    };
+  }
+
   const { data, error } = await supabase
     .from("addresses")
     .insert({
@@ -85,7 +102,8 @@ export async function createAddress(raw: {
     .single();
 
   if (error || !data) {
-    return { success: false, error: error?.message || "Could not save the address." };
+    console.error("[createAddress] DB error:", error);
+    return { success: false, error: "Could not save the address. Please try again." };
   }
 
   return { success: true, address: asSavedAddress(data) };
@@ -94,8 +112,9 @@ export async function createAddress(raw: {
 export async function deleteAddress(
   id: string
 ): Promise<{ success: boolean; error?: string }> {
-  if (!id) {
-    return { success: false, error: "Address is required" };
+  const parsedId = addressIdSchema.safeParse(id);
+  if (!parsedId.success) {
+    return { success: false, error: "Invalid address identifier." };
   }
 
   const supabase = await createClient();
@@ -110,11 +129,12 @@ export async function deleteAddress(
   const { error } = await supabase
     .from("addresses")
     .delete()
-    .eq("id", id)
+    .eq("id", parsedId.data)
     .eq("user_id", user.id);
 
   if (error) {
-    return { success: false, error: error.message };
+    console.error("[deleteAddress] DB error:", error);
+    return { success: false, error: "Could not delete the address. Please try again." };
   }
 
   return { success: true };

@@ -3,18 +3,16 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { CATALOG_CACHE_TAG } from "@/data/products";
-import { parseCheckoutItems, priceCartItems } from "@/lib/checkoutCart";
-import { getStripeServerClient } from "@/lib/stripe";
+import { priceCartItems } from "@/lib/checkoutCart";
+import { getStripeServerClient, isStripeTestMode } from "@/lib/stripe";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { isDeliveryMethod } from "@/lib/address";
-
-interface ParsedCheckoutBody {
-  items: NonNullable<ReturnType<typeof parseCheckoutItems>>;
-  deliveryMethod: string;
-  addressId?: string | null;
-  paymentMethod?: string;
-  paymentIntentId?: string;
-}
+import {
+  defaultPaymentMethod,
+  parseCheckoutBody,
+  PAYMENT_INTENT_ID_RE,
+  STRIPE_PAYMENT_METHODS,
+} from "@/lib/checkoutValidation";
 
 interface ProcessCheckoutResult {
   order_id: string;
@@ -23,138 +21,75 @@ interface ProcessCheckoutResult {
   payment_method?: string;
 }
 
-const VALID_DELIVERY_METHODS = ["Cash on Delivery", "Pickup from Store", "Island-wide Delivery"];
-const STRIPE_PAYMENT_METHODS = new Set(["Stripe (Test Mode)", "Stripe"]);
-const OFFLINE_PAYMENT_METHODS = new Set([
-  "Cash on Delivery",
-  "Pickup from Store",
-  "Pay at Showroom",
-]);
-const VALID_PAYMENT_METHODS = [...STRIPE_PAYMENT_METHODS, ...OFFLINE_PAYMENT_METHODS];
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PAYMENT_INTENT_ID_RE = /^pi_[a-zA-Z0-9]+$/;
-
-function defaultPaymentMethod(deliveryMethod: string): string {
-  if (deliveryMethod === "Cash on Delivery") return "Cash on Delivery";
-  if (deliveryMethod === "Island-wide Delivery") return "Stripe (Test Mode)";
-  return "Pickup from Store";
-}
-
-function isValidDeliveryPaymentPair(deliveryMethod: string, paymentMethod: string): boolean {
-  if (deliveryMethod === "Island-wide Delivery") {
-    return STRIPE_PAYMENT_METHODS.has(paymentMethod);
-  }
-  if (deliveryMethod === "Cash on Delivery") {
-    return paymentMethod === "Cash on Delivery";
-  }
-  if (deliveryMethod === "Pickup from Store") {
-    return (
-      STRIPE_PAYMENT_METHODS.has(paymentMethod) ||
-      paymentMethod === "Pickup from Store" ||
-      paymentMethod === "Pay at Showroom"
-    );
-  }
-  return false;
-}
-
-function parseCheckoutBody(body: unknown): ParsedCheckoutBody | null {
-  if (typeof body !== "object" || body === null) return null;
-  const candidate = body as Record<string, unknown>;
-
-  const items = parseCheckoutItems(candidate.items);
-  if (!items) return null;
-
-  if (
-    typeof candidate.deliveryMethod !== "string" ||
-    !VALID_DELIVERY_METHODS.includes(candidate.deliveryMethod)
-  ) {
-    return null;
-  }
-
-  if (isDeliveryMethod(candidate.deliveryMethod)) {
-    if (typeof candidate.addressId !== "string" || !UUID_RE.test(candidate.addressId)) {
-      return null;
-    }
-  }
-
-  if (candidate.paymentMethod !== undefined) {
-    if (
-      typeof candidate.paymentMethod !== "string" ||
-      !VALID_PAYMENT_METHODS.includes(candidate.paymentMethod)
-    ) {
-      return null;
-    }
-  }
-
-  if (candidate.paymentIntentId !== undefined) {
-    if (typeof candidate.paymentIntentId !== "string" || !PAYMENT_INTENT_ID_RE.test(candidate.paymentIntentId)) {
-      return null;
-    }
-  }
-
-  const effectivePaymentMethod =
-    typeof candidate.paymentMethod === "string"
-      ? candidate.paymentMethod
-      : defaultPaymentMethod(candidate.deliveryMethod);
-
-  if (!isValidDeliveryPaymentPair(candidate.deliveryMethod, effectivePaymentMethod)) {
-    return null;
-  }
-
-  return {
-    items,
-    deliveryMethod: candidate.deliveryMethod,
-    addressId: typeof candidate.addressId === "string" ? candidate.addressId : null,
-    paymentMethod: typeof candidate.paymentMethod === "string" ? candidate.paymentMethod : undefined,
-    paymentIntentId: typeof candidate.paymentIntentId === "string" ? candidate.paymentIntentId : undefined,
-  };
-}
-
 function isProcessCheckoutResult(value: unknown): value is ProcessCheckoutResult {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Record<string, unknown>;
   return typeof candidate.order_id === "string" && candidate.order_id.length > 0;
 }
 
-function checkoutErrorResponse(message: string): NextResponse {
+function isDuplicatePaymentIntentError(message: string): boolean {
   const lower = message.toLowerCase();
+  return lower.includes("already been used") || lower.includes("orders_unique_payment_txn_idx");
+}
+
+function checkoutErrorResponse(message: string, refundedNote?: string): NextResponse {
+  const lower = message.toLowerCase();
+  const suffix = refundedNote ? ` ${refundedNote}` : "";
 
   if (lower.includes("authentication required")) {
     return NextResponse.json({ error: message }, { status: 401 });
   }
   if (lower.includes("insufficient stock")) {
-    return NextResponse.json({ error: message }, { status: 409 });
+    return NextResponse.json({ error: `${message}${suffix}` }, { status: 409 });
   }
-  if (lower.includes("already been used") || lower.includes("orders_unique_payment_txn_idx")) {
+  if (isDuplicatePaymentIntentError(message)) {
     return NextResponse.json(
       { error: "This Stripe payment has already been used for an order." },
       { status: 409 }
     );
   }
   if (lower.includes("not found")) {
-    return NextResponse.json({ error: message }, { status: 404 });
+    return NextResponse.json({ error: `${message}${suffix}` }, { status: 404 });
   }
   if (lower.includes("could not find the function") || lower.includes("schema cache")) {
     return NextResponse.json(
-      { error: "Checkout is temporarily unavailable. Please try again shortly." },
+      { error: `Checkout is temporarily unavailable. Please try again shortly.${suffix}` },
       { status: 503 }
     );
   }
   if (lower.includes("duplicate key") || lower.includes("unique constraint")) {
     return NextResponse.json(
-      { error: "Checkout could not complete. Please try again." },
+      { error: `Checkout could not complete. Please try again.${suffix}` },
       { status: 409 }
     );
   }
   if (lower.includes("delivery address")) {
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json({ error: `${message}${suffix}` }, { status: 400 });
   }
   if (lower.includes("invalid") || lower.includes("cart is empty")) {
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json({ error: `${message}${suffix}` }, { status: 400 });
   }
 
-  return NextResponse.json({ error: "Checkout failed. Please try again." }, { status: 500 });
+  return NextResponse.json(
+    { error: `Checkout failed. Please try again.${suffix}` },
+    { status: 500 }
+  );
+}
+
+async function tryAutoRefundPaymentIntent(
+  stripe: NonNullable<ReturnType<typeof getStripeServerClient>>,
+  paymentIntentId: string
+): Promise<string> {
+  try {
+    await stripe.refunds.create(
+      { payment_intent: paymentIntentId, reason: "requested_by_customer" },
+      { idempotencyKey: `auto-refund-${paymentIntentId}` }
+    );
+    return "Your card charge has been automatically refunded.";
+  } catch (refundErr) {
+    console.error(`[checkout] Auto-refund failed for ${paymentIntentId}:`, refundErr);
+    return "Please contact support with your payment reference if a charge appears on your statement.";
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -197,37 +132,36 @@ export async function POST(request: NextRequest) {
     try {
       rawBody = await request.json();
     } catch {
-      return NextResponse.json(
-        { error: "Invalid request body." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }
 
     const parsedBody = parseCheckoutBody(rawBody);
     if (!parsedBody) {
       return NextResponse.json(
-        { error: "Invalid cart, payment, or delivery selection. Delivery requires a saved delivery address." },
+        {
+          error:
+            "Invalid cart, payment, or delivery selection. Delivery requires a saved delivery address.",
+        },
         { status: 400 }
       );
     }
 
+    const testMode = isStripeTestMode();
     const mappedItems = parsedBody.items;
     const isDelivery = isDeliveryMethod(parsedBody.deliveryMethod);
-    const requestedMethod = parsedBody.paymentMethod || defaultPaymentMethod(parsedBody.deliveryMethod);
+    const requestedMethod =
+      parsedBody.paymentMethod || defaultPaymentMethod(parsedBody.deliveryMethod, testMode);
     const isStripeCheckout = STRIPE_PAYMENT_METHODS.has(requestedMethod);
 
     let paymentMethod = requestedMethod;
     let paymentStatus = "Pending";
     let paymentDetails: Record<string, unknown> = {};
+    let verifiedStripeClient: ReturnType<typeof getStripeServerClient> = null;
+    let verifiedPaymentIntentId: string | null = null;
 
     const adminClient = createAdminClient();
 
     if (isStripeCheckout) {
-      const priced = await priceCartItems(supabase, mappedItems);
-      if (!priced.ok) {
-        return NextResponse.json({ error: priced.error }, { status: priced.status });
-      }
-
       const stripe = getStripeServerClient();
       if (!stripe) {
         return NextResponse.json(
@@ -235,6 +169,7 @@ export async function POST(request: NextRequest) {
           { status: 503 }
         );
       }
+      verifiedStripeClient = stripe;
 
       if (!parsedBody.paymentIntentId || !PAYMENT_INTENT_ID_RE.test(parsedBody.paymentIntentId)) {
         return NextResponse.json(
@@ -269,15 +204,42 @@ export async function POST(request: NextRequest) {
       }
 
       if (paymentIntent.currency !== "lkr") {
+        const refundNote = await tryAutoRefundPaymentIntent(stripe, paymentIntent.id);
         return NextResponse.json(
-          { error: "Stripe payment currency does not match this order." },
+          { error: `Stripe payment currency does not match this order. ${refundNote}` },
           { status: 400 }
         );
       }
 
-      if (paymentIntent.amount !== priced.cart.stripeAmount) {
+      // Check if this PaymentIntent was already recorded before attempting any refund
+      const { data: existingOrder } = await adminClient
+        .from("orders")
+        .select("id")
+        .contains("payment_details", { transaction_id: paymentIntent.id })
+        .maybeSingle();
+
+      if (existingOrder?.id) {
         return NextResponse.json(
-          { error: "Stripe payment amount does not match the current cart total." },
+          { error: "This Stripe payment has already been used for an order." },
+          { status: 409 }
+        );
+      }
+
+      const priced = await priceCartItems(supabase, mappedItems);
+      if (!priced.ok) {
+        const refundNote = await tryAutoRefundPaymentIntent(stripe, paymentIntent.id);
+        return NextResponse.json(
+          { error: `${priced.error} ${refundNote}` },
+          { status: priced.status }
+        );
+      }
+
+      if (paymentIntent.amount !== priced.cart.stripeAmount) {
+        const refundNote = await tryAutoRefundPaymentIntent(stripe, paymentIntent.id);
+        return NextResponse.json(
+          {
+            error: `Tile pricing changed while payment was processing. ${refundNote}`,
+          },
           { status: 400 }
         );
       }
@@ -286,13 +248,15 @@ export async function POST(request: NextRequest) {
         !paymentIntent.metadata.cartFingerprint ||
         paymentIntent.metadata.cartFingerprint !== priced.cart.fingerprint
       ) {
+        const refundNote = await tryAutoRefundPaymentIntent(stripe, paymentIntent.id);
         return NextResponse.json(
-          { error: "Your cart changed after payment started. Please pay again." },
+          { error: `Your cart changed after payment started. ${refundNote}` },
           { status: 409 }
         );
       }
 
-      paymentMethod = "Stripe (Test Mode)";
+      verifiedPaymentIntentId = paymentIntent.id;
+      paymentMethod = testMode ? "Stripe (Test Mode)" : "Stripe";
       paymentStatus = "Paid";
       paymentDetails = {
         transaction_id: paymentIntent.id,
@@ -301,7 +265,7 @@ export async function POST(request: NextRequest) {
         currency: "LKR",
         amount: priced.cart.totalLKR,
         paid_at: new Date(paymentIntent.created * 1000).toISOString(),
-        environment: "stripe_test_mode",
+        environment: testMode ? "stripe_test_mode" : "stripe_live_mode",
       };
     } else {
       paymentStatus = "Pending";
@@ -320,13 +284,26 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       console.error("Checkout RPC error:", error);
-      return checkoutErrorResponse(error.message || "Checkout failed.");
+      const errMessage = error.message || "Checkout failed.";
+      let refundNote: string | undefined;
+      if (
+        verifiedStripeClient &&
+        verifiedPaymentIntentId &&
+        !isDuplicatePaymentIntentError(errMessage)
+      ) {
+        refundNote = await tryAutoRefundPaymentIntent(verifiedStripeClient, verifiedPaymentIntentId);
+      }
+      return checkoutErrorResponse(errMessage, refundNote);
     }
 
     if (!isProcessCheckoutResult(data)) {
       console.error("Checkout RPC returned unexpected payload:", data);
+      let refundNote = "";
+      if (verifiedStripeClient && verifiedPaymentIntentId) {
+        refundNote = ` ${await tryAutoRefundPaymentIntent(verifiedStripeClient, verifiedPaymentIntentId)}`;
+      }
       return NextResponse.json(
-        { error: "An error occurred during order creation." },
+        { error: `An error occurred during order creation.${refundNote}` },
         { status: 500 }
       );
     }
@@ -335,6 +312,9 @@ export async function POST(request: NextRequest) {
     revalidatePath("/");
     revalidatePath("/collections");
     revalidatePath("/collections/[id]", "page");
+    revalidatePath("/collections/category/[slug]", "page");
+    revalidatePath("/tile-prices-sri-lanka");
+    revalidatePath("/llms-full.txt");
     revalidatePath("/planner");
     revalidatePath("/admin");
     revalidatePath("/admin/orders");

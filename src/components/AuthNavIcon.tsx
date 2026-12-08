@@ -9,7 +9,7 @@ export function AuthNavIcon({ className }: { className?: string }) {
 
   if (isLoading) {
     return (
-      <div className="h-10 w-10 flex items-center justify-center">
+      <div className="h-10 w-10 flex items-center justify-center" aria-hidden="true">
         <div className="w-7 h-7 rounded-full bg-surface-container-high animate-pulse" />
       </div>
     );
@@ -20,14 +20,29 @@ export function AuthNavIcon({ className }: { className?: string }) {
       ? user.firstName[0].toUpperCase()
       : (user.email.charAt(0) || "U").toUpperCase();
     const initialL = user.lastName ? user.lastName[0].toUpperCase() : "";
+    const displayName = user.firstName ? `${user.firstName} ${user.lastName}`.trim() : user.email;
 
     return (
       <Link
         href="/profile"
-        className="icon-button-lift flex items-center justify-center w-9 h-9 rounded-full bg-primary text-on-primary text-xs font-display font-bold transition-colors duration-300 hover:bg-primary-dim"
-        title={user.firstName ? `${user.firstName} ${user.lastName}` : user.email}
+        aria-label={`Account profile (${displayName})`}
+        title={displayName}
+        className="icon-button-lift flex items-center justify-center w-10 h-10 rounded-full bg-primary text-on-primary text-xs font-display font-bold transition-colors duration-300 hover:bg-primary-dim overflow-hidden"
       >
-        {initialF}{initialL}
+        {user.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={user.avatarUrl}
+            alt=""
+            className="w-full h-full object-cover"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <span>
+            {initialF}
+            {initialL}
+          </span>
+        )}
       </Link>
     );
   }

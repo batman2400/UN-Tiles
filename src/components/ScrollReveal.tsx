@@ -23,16 +23,27 @@ export function ScrollReveal({
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (reducedMotion.matches) {
+      el.classList.remove("scroll-reveal-pending");
       el.classList.add("revealed");
       return;
     }
 
+    // Only animate elements that start below the current viewport so SSR & above-fold stay immediately visible
+    const rect = el.getBoundingClientRect();
+    if (rect.top <= window.innerHeight * 0.96) {
+      el.classList.add("revealed");
+      return;
+    }
+
+    el.classList.add("scroll-reveal-pending");
     const effectiveDelay = Math.min(Math.max(delay, 0), 180);
+    let timerId: number | undefined;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setTimeout(() => {
+          timerId = window.setTimeout(() => {
+            el.classList.remove("scroll-reveal-pending");
             el.classList.add("revealed");
           }, effectiveDelay);
           observer.unobserve(el);
@@ -42,7 +53,10 @@ export function ScrollReveal({
     );
 
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      if (timerId !== undefined) window.clearTimeout(timerId);
+      observer.disconnect();
+    };
   }, [delay, threshold]);
 
   return (

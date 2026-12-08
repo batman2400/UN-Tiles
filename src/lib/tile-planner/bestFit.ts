@@ -1,11 +1,12 @@
 import { minimizeWaste } from "./optimize";
 import { parseDimensions } from "./parseDimensions";
-import type { Pattern, RoomMm } from "./types";
+import type { Pattern, PlannerResult, RoomMm } from "./types";
 
 /** Minimum waste-percentage-point improvement to surface a suggestion. */
 const MIN_WASTE_REDUCTION_PP = 3;
 /** Maximum number of candidates to return. */
 const MAX_RESULTS = 3;
+const MAX_CANDIDATE_GRID = 20_000;
 
 export type BestFitCandidate = {
   productId: string;
@@ -36,6 +37,7 @@ export type CatalogEntry = {
   category: string;
   categorySlug?: string;
   pricePerSqft: number;
+  stockSqft?: number;
 };
 
 export type BestFitParams = {
@@ -54,9 +56,8 @@ export type BestFitParams = {
 
 /**
  * Scan every plannable tile in the catalog against the given room,
- * run the offset optimizer on each, and return the top alternatives of
- * DIFFERENT tile dimensions that meaningfully reduce waste compared to
- * the currently selected tile.
+ * cache layout optimization once per distinct physical tile dimension,
+ * and return the top in-stock alternatives that meaningfully reduce waste.
  */
 export function findBestFitTiles(params: BestFitParams): BestFitCandidate[] {
   const {
@@ -76,14 +77,15 @@ export function findBestFitTiles(params: BestFitParams): BestFitCandidate[] {
   const currentMin = Math.min(currentTileWidthMm, currentTileHeightMm);
   const currentMax = Math.max(currentTileWidthMm, currentTileHeightMm);
 
-  // Group candidates by distinct physical size format (e.g., "600x600")
+  const optimizedBySize = new Map<string, PlannerResult | null>();
   const bestPerSizeFormat = new Map<string, BestFitCandidate>();
 
   for (const entry of catalog) {
-    // Skip the tile the user already has selected
     if (entry.id === currentProductId) continue;
 
-    // Keep recommendations in the same tile category (e.g. Floor stays Floor)
+    // Skip explicitly out-of-stock tiles
+    if (entry.stockSqft !== undefined && entry.stockSqft <= 0) continue;
+
     if (
       currentCategorySlug &&
       entry.categorySlug &&
@@ -98,26 +100,50 @@ export function findBestFitTiles(params: BestFitParams): BestFitCandidate[] {
     const candMin = Math.min(size.widthMm, size.heightMm);
     const candMax = Math.max(size.widthMm, size.heightMm);
 
-    // Strictly skip tiles of the same physical dimensions (e.g. 60x60 vs 60x60)
+    // Strictly skip tiles of the same physical dimensions
     if (candMin === currentMin && candMax === currentMax) continue;
 
-    // Guard: skip tiles that would exceed the layout grid cap
-    const minDim = Math.min(size.widthMm, size.heightMm);
-    const cols = Math.ceil(room.width / minDim) + 2;
-    const rows = Math.ceil(room.height / minDim) + 2;
-    if (cols * rows > 8000) continue;
+    const sizeKey = `${candMin}x${candMax}`;
+    let best = optimizedBySize.get(sizeKey);
 
-    const square = size.widthMm === size.heightMm;
+    if (best === undefined) {
+      const square = size.widthMm === size.heightMm;
+      const orientations: [number, number][] = square
+        ? [[size.widthMm, size.heightMm]]
+        : [
+            [size.widthMm, size.heightMm],
+            [size.heightMm, size.widthMm],
+          ];
 
-    const best = minimizeWaste({
-      room,
-      tileWidthMm: size.widthMm,
-      tileHeightMm: size.heightMm,
-      groutMm,
-      pattern,
-      allowRotate: !square,
-      breakageBuffer,
-    });
+      const withinLimit = orientations.some(([w, h]) => {
+        const cols = Math.ceil(room.width / w) + 2;
+        const rows = Math.ceil(room.height / h) + 2;
+        return cols * rows <= MAX_CANDIDATE_GRID;
+      });
+
+      if (!withinLimit) {
+        optimizedBySize.set(sizeKey, null);
+        continue;
+      }
+
+      best = minimizeWaste({
+        room,
+        tileWidthMm: size.widthMm,
+        tileHeightMm: size.heightMm,
+        groutMm,
+        pattern,
+        allowRotate: !square,
+        breakageBuffer,
+      });
+      optimizedBySize.set(sizeKey, best);
+    }
+
+    if (!best) continue;
+
+    // If stockSqft is known, ensure candidate can fulfill the recommended square footage
+    if (entry.stockSqft !== undefined && entry.stockSqft < best.recommendedSqft) {
+      continue;
+    }
 
     const wasteReduction =
       Math.round(currentWastePct * 1000) / 10 -
@@ -147,10 +173,8 @@ export function findBestFitTiles(params: BestFitParams): BestFitCandidate[] {
       rotate: best.rotate,
     };
 
-    const sizeKey = `${candMin}x${candMax}`;
     const existing = bestPerSizeFormat.get(sizeKey);
 
-    // Keep the best representative for each distinct size (lower cost or lower waste)
     if (
       !existing ||
       candidate.wastePct < existing.wastePct ||
@@ -162,7 +186,6 @@ export function findBestFitTiles(params: BestFitParams): BestFitCandidate[] {
 
   const candidates = Array.from(bestPerSizeFormat.values());
 
-  // Sort by lowest waste first, then by lowest cost as tiebreaker
   candidates.sort((a, b) => {
     if (a.wastePct !== b.wastePct) return a.wastePct - b.wastePct;
     return a.estimatedCost - b.estimatedCost;

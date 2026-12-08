@@ -153,13 +153,23 @@ function validateOrderTransition(currentStatus: string, nextStatus: string): str
 }
 
 function revalidateCatalog(
-  paths: string[] = ["/admin", "/admin/inventory", "/collections", "/", "/planner", "/sitemap.xml"]
+  paths: string[] = [
+    "/admin",
+    "/admin/inventory",
+    "/collections",
+    "/tile-prices-sri-lanka",
+    "/llms-full.txt",
+    "/",
+    "/planner",
+    "/sitemap.xml",
+  ]
 ) {
   updateTag(CATALOG_CACHE_TAG);
   for (const path of paths) {
     revalidatePath(path);
   }
   revalidatePath("/collections/[id]", "page");
+  revalidatePath("/collections/category/[slug]", "page");
 }
 
 function revalidateOrderViews() {

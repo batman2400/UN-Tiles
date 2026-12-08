@@ -285,7 +285,7 @@ export function VisualSearchClient({ visionEnabled }: { visionEnabled: boolean }
         <div className="text-center max-w-3xl mx-auto space-y-4">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-800 text-xs font-semibold uppercase tracking-widest">
             <AiFeatureIcon className="w-3.5 h-3.5 text-accent" />
-            <span>Sri Lanka&apos;s #1 AI Tiles Finder</span>
+            <span>Multimodal AI Tiles Finder · Sri Lanka</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-display font-bold tracking-tight text-on-surface">

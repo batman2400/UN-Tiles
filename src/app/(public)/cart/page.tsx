@@ -4,28 +4,32 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { 
-  Trash2, 
-  ShoppingBag, 
-  ArrowRight, 
-  Lock, 
-  Minus, 
-  Plus, 
-  Truck, 
-  Store, 
-  Check, 
-  Loader2, 
-  MapPin, 
-  CreditCard, 
+import {
+  Trash2,
+  ShoppingBag,
+  ArrowRight,
+  Lock,
+  Minus,
+  Plus,
+  Truck,
+  Store,
+  Check,
+  Loader2,
+  MapPin,
+  CreditCard,
   Banknote,
-  ShieldCheck
+  ShieldCheck,
+  AlertTriangle,
 } from "lucide-react";
-import { useCart } from "@/context/CartContext";
+import { useCart, type CatalogSyncProduct } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { listAddresses } from "@/app/actions/addresses";
 import { AddAddressModal } from "@/components/AddAddressModal";
 import { StripePaymentModal } from "@/components/StripePaymentModal";
 import type { SavedAddress } from "@/lib/address";
+import { isStripeClientTestMode } from "@/lib/stripe-client";
+
+const PENDING_STRIPE_ORDER_KEY = "un-tiles-pending-stripe-return";
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat("en-LK", {
@@ -40,16 +44,26 @@ function CartPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const stripeReturnHandled = useRef(false);
-  const { items, cartTotal, updateQuantity, removeFromCart, clearCart } = useCart();
+  const submittingRef = useRef(false);
+  const { items, cartTotal, updateQuantity, removeFromCart, clearCart, syncCartWithCatalog } =
+    useCart();
   const { user } = useAuth();
-  
+  const stripeTestMode = isStripeClientTestMode();
+
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [cartNotice, setCartNotice] = useState<string | null>(null);
   const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const [confirmClear, setConfirmClear] = useState(false);
+  const [pendingRecoveryPi, setPendingRecoveryPi] = useState<{
+    paymentIntentId: string;
+    fulfillment: "pickup" | "delivery";
+    addressId: string | null;
+  } | null>(null);
+
   const cartNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearConfirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const catalogSyncedRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -61,13 +75,68 @@ function CartPageContent() {
   const showCartNotice = (message: string) => {
     setCartNotice(message);
     if (cartNoticeTimerRef.current) clearTimeout(cartNoticeTimerRef.current);
-    cartNoticeTimerRef.current = setTimeout(() => setCartNotice(null), 3500);
+    cartNoticeTimerRef.current = setTimeout(() => setCartNotice(null), 5000);
   };
-  
+
+  // Reconcile cart prices & stock with live catalog once items are hydrated
+  useEffect(() => {
+    if (catalogSyncedRef.current || items.length === 0) return;
+    catalogSyncedRef.current = true;
+    let cancelled = false;
+
+    const reconcile = async () => {
+      try {
+        const res = await fetch("/api/catalog");
+        if (!res.ok || cancelled) return;
+        const payload = await res.json();
+        if (!Array.isArray(payload?.products) || cancelled) return;
+
+        const catalogRows: CatalogSyncProduct[] = payload.products.map(
+          (p: {
+            id: string;
+            name?: string;
+            image?: string;
+            categorySlug?: string;
+            pricePerSqFt?: number;
+            stockSqFt?: number;
+            dimensions?: string;
+            finish?: string;
+          }) => ({
+            id: p.id,
+            name: p.name,
+            image: p.image,
+            price_per_sqft: Number(p.pricePerSqFt ?? 0),
+            stockSqft: Number(p.stockSqFt ?? 0),
+            dimensions: p.dimensions,
+            finish: p.finish,
+          })
+        );
+
+        const summary = syncCartWithCatalog(catalogRows);
+        if (summary.removedItems.length > 0) {
+          showCartNotice(
+            `Removed out-of-stock item(s): ${summary.removedItems.join(", ")}.`
+          );
+        } else if (summary.priceChanges > 0 || summary.stockAdjustments > 0) {
+          showCartNotice(
+            "Cart prices or available stock quantities were updated to match live catalog inventory."
+          );
+        }
+      } catch {
+        // Offline or network glitch — keep existing cart
+      }
+    };
+
+    void reconcile();
+    return () => {
+      cancelled = true;
+    };
+  }, [items.length, syncCartWithCatalog]);
+
   // Fulfillment & Payment Methods
   const [fulfillmentMethod, setFulfillmentMethod] = useState<"pickup" | "delivery">("pickup");
   const [paymentMethod, setPaymentMethod] = useState<"stripe" | "cod" | "showroom">("stripe");
-  
+
   // Addresses
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
@@ -118,7 +187,16 @@ function CartPageContent() {
     }
   };
 
+  const handleOpenAddressModal = () => {
+    if (!user) {
+      router.push("/login?next=/cart");
+      return;
+    }
+    setShowAddressForm(true);
+  };
+
   const handleCheckoutInitiation = async () => {
+    if (submittingRef.current || isCheckingOut) return;
     setCheckoutError(null);
 
     if (!user) {
@@ -129,7 +207,7 @@ function CartPageContent() {
     if (items.length === 0) return;
 
     if (fulfillmentMethod === "delivery" && !selectedAddressId) {
-      setCheckoutError("Please select or add a delivery address.");
+      setCheckoutError("Please select or add a delivery address to continue.");
       setShowAddressForm(true);
       return;
     }
@@ -141,6 +219,7 @@ function CartPageContent() {
     }
 
     // For Cash on Delivery or Pay at Showroom
+    submittingRef.current = true;
     setIsCheckingOut(true);
 
     try {
@@ -150,7 +229,7 @@ function CartPageContent() {
         body: JSON.stringify({
           deliveryMethod: fulfillmentMethod === "delivery" ? "Cash on Delivery" : "Pickup from Store",
           addressId: fulfillmentMethod === "delivery" ? selectedAddressId : null,
-          paymentMethod: paymentMethod === "cod" ? "Cash on Delivery" : "Pickup from Store",
+          paymentMethod: paymentMethod === "cod" ? "Cash on Delivery" : "Pay at Showroom",
           items: items.map((item) => ({
             product_id: item.id,
             quantity_sqft: item.cartQuantitySqft,
@@ -175,6 +254,7 @@ function CartPageContent() {
     } catch {
       setCheckoutError("Network error. Please check your connection and try again.");
     } finally {
+      submittingRef.current = false;
       setIsCheckingOut(false);
     }
   };
@@ -211,9 +291,16 @@ function CartPageContent() {
       throw new Error(data.error || "Checkout failed. Please try again.");
     }
 
+    try {
+      window.sessionStorage.removeItem(PENDING_STRIPE_ORDER_KEY);
+    } catch {
+      // Ignore sessionStorage errors
+    }
+
     clearCart();
     setShowStripeModal(false);
-    router.push("/profile?tab=orders");
+    setPendingRecoveryPi(null);
+    router.replace("/profile?tab=orders");
   };
 
   const handleOnlineCheckout = async (
@@ -240,19 +327,45 @@ function CartPageContent() {
     }
   };
 
+  // Restore pending Stripe 3DS redirect recovery info on mount if present
   useEffect(() => {
-    if (stripeReturnHandled.current) return;
-    if (!user || items.length === 0) return;
     if (searchParams.get("stripe") !== "return") return;
+
+    const redirectStatus = searchParams.get("redirect_status");
+    if (redirectStatus === "failed") {
+      setCheckoutError("Card authentication did not succeed. Please try another card or payment method.");
+      return;
+    }
 
     const paymentIntentId = searchParams.get("payment_intent");
     if (!paymentIntentId) return;
 
-    const fulfillment = searchParams.get("fulfillment") === "delivery" ? "delivery" : "pickup";
+    const fulfillment: "pickup" | "delivery" =
+      searchParams.get("fulfillment") === "delivery" ? "delivery" : "pickup";
     const addressId = searchParams.get("addressId");
 
+    try {
+      window.sessionStorage.setItem(
+        PENDING_STRIPE_ORDER_KEY,
+        JSON.stringify({ paymentIntentId, fulfillment, addressId })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (items.length === 0) {
+      setCheckoutError(
+        `Your card payment (${paymentIntentId}) returned, but this browser tab's cart is empty. Please re-add your items or contact support with your payment ID.`
+      );
+      return;
+    }
+
+    if (stripeReturnHandled.current || !user) return;
+
     if (fulfillment === "delivery" && !addressId) {
-      setCheckoutError("Delivery address is missing after Stripe authentication. Please complete checkout again.");
+      setCheckoutError(
+        "Delivery address is missing after Stripe authentication. Please select an address and complete checkout."
+      );
       return;
     }
 
@@ -262,23 +375,23 @@ function CartPageContent() {
       setIsCheckingOut(true);
       setCheckoutError(null);
       try {
-        await handleOnlineCheckout(paymentIntentId, "Stripe (Test Mode)", {
-          fulfillment,
-          addressId,
-        });
-        router.replace("/profile?tab=orders");
+        await handleOnlineCheckout(
+          paymentIntentId,
+          stripeTestMode ? "Stripe (Test Mode)" : "Stripe",
+          { fulfillment, addressId }
+        );
       } catch {
-        stripeReturnHandled.current = false;
-        router.replace("/cart");
+        setPendingRecoveryPi({ paymentIntentId, fulfillment, addressId });
       } finally {
         setIsCheckingOut(false);
       }
     };
 
     void finishStripeReturn();
-    // Fulfillment is restored from the Stripe return_url query, not component state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, items, searchParams]);
+  }, [user, items.length, searchParams]);
+
+  const stripeMethodLabel = stripeTestMode ? "Stripe (Test Mode)" : "Stripe";
 
   // ── Empty Cart State ────────────────────────────────
 
@@ -286,18 +399,24 @@ function CartPageContent() {
     return (
       <section className="min-h-[calc(100svh-6rem)] bg-gradient-to-b from-gray-50/60 via-gray-50 to-gray-100/40 pt-28 pb-16 px-4 sm:px-6 flex items-center justify-center">
         <div className="text-center motion-fade-up max-w-md w-full bg-white/90 backdrop-blur-md p-6 sm:p-10 rounded-2xl shadow-xl border border-gray-100">
-          <div className="w-20 h-20 mx-auto mb-6 bg-yellow-500/10 text-yellow-600 rounded-full flex items-center justify-center border border-yellow-500/20 shadow-sm">
+          {checkoutError && (
+            <div role="alert" className="mb-6 bg-red-50 border border-red-200 rounded-xl p-4 text-left text-xs font-semibold text-red-700 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{checkoutError}</span>
+            </div>
+          )}
+          <div className="w-20 h-20 mx-auto mb-6 bg-yellow-500/10 text-yellow-700 rounded-full flex items-center justify-center border border-yellow-500/20 shadow-sm">
             <ShoppingBag className="w-9 h-9" />
           </div>
           <h1 className="text-2xl sm:text-3xl font-display font-bold tracking-tight text-zinc-900 mb-3">
             Your Cart is Empty
           </h1>
-          <p className="text-sm text-gray-500 mb-8 leading-relaxed">
+          <p className="text-sm text-gray-600 mb-8 leading-relaxed">
             Browse our curated luxury tile collections and select the ideal materials for your architectural project.
           </p>
           <Link
             href="/collections"
-            className="inline-flex items-center justify-center gap-3 bg-zinc-900 text-white hover:bg-yellow-500 hover:text-black font-semibold rounded-xl py-4 px-8 text-xs uppercase tracking-widest transition-all duration-300 shadow-md hover:shadow-xl w-full sm:w-auto"
+            className="inline-flex items-center justify-center gap-3 bg-zinc-900 text-white hover:bg-zinc-800 font-semibold rounded-xl py-4 px-8 text-xs uppercase tracking-widest transition-all duration-300 shadow-md hover:shadow-xl w-full sm:w-auto"
           >
             <span>Explore Collections</span>
             <ArrowRight className="w-4 h-4" />
@@ -310,30 +429,61 @@ function CartPageContent() {
   // ── Cart with Items ─────────────────────────────────
 
   return (
-    <section className="min-h-[calc(100svh-6rem)] bg-gradient-to-b from-gray-50/60 via-gray-50 to-gray-100/40 pt-24 sm:pt-28 pb-24 sm:pb-20 px-4 sm:px-6 lg:px-8">
+    <section className="min-h-[calc(100svh-6rem)] bg-gradient-to-b from-gray-50/60 via-gray-50 to-gray-100/40 pt-24 sm:pt-28 pb-32 lg:pb-20 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto">
-        
         {/* Header */}
         <div className="mb-8 motion-fade-up">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-yellow-600 bg-yellow-500/10 px-3 py-1 rounded-full border border-yellow-500/20">
-            Shopping Cart & Checkout
+          <span className="text-[10px] font-bold uppercase tracking-widest text-amber-800 bg-yellow-500/10 px-3 py-1 rounded-full border border-yellow-500/20">
+            Shopping Cart &amp; Checkout
           </span>
           <h1 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-zinc-900 mt-2">
             Your Selection ({items.length} {items.length === 1 ? "Item" : "Items"})
           </h1>
         </div>
 
+        {pendingRecoveryPi && (
+          <div role="alert" className="mb-6 bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="text-xs text-amber-950 space-y-1">
+              <p className="font-bold">Payment authorized, order confirmation interrupted</p>
+              <p className="text-amber-800">
+                Reference <span className="font-mono font-semibold">{pendingRecoveryPi.paymentIntentId}</span>. Click retry to finalize your order without re-charging your card.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isCheckingOut}
+              onClick={async () => {
+                setIsCheckingOut(true);
+                setCheckoutError(null);
+                try {
+                  await handleOnlineCheckout(
+                    pendingRecoveryPi.paymentIntentId,
+                    stripeMethodLabel,
+                    {
+                      fulfillment: pendingRecoveryPi.fulfillment,
+                      addressId: pendingRecoveryPi.addressId,
+                    }
+                  );
+                } finally {
+                  setIsCheckingOut(false);
+                }
+              }}
+              className="shrink-0 bg-zinc-900 text-white hover:bg-zinc-800 px-5 py-3 rounded-xl text-xs font-semibold uppercase tracking-wider disabled:opacity-60"
+            >
+              {isCheckingOut ? "Retrying..." : "Retry Order Confirmation"}
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-col lg:flex-row gap-8 xl:gap-10">
-          
           {/* ── Cart Items List ───────────────────────────── */}
           <div className="flex-1 min-w-0 motion-fade-up motion-delay-1">
-            
             {/* Desktop Column Headers */}
             <div className="hidden xl:grid xl:grid-cols-[minmax(220px,2.4fr)_minmax(90px,1fr)_auto_minmax(100px,1fr)_auto] xl:gap-6 pb-4 px-4 border-b border-gray-200/80 mb-4">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-gray-400">Product Specification</span>
-              <span className="text-[11px] font-bold uppercase tracking-widest text-gray-400 text-center whitespace-nowrap">Unit Price</span>
-              <span className="text-[11px] font-bold uppercase tracking-widest text-gray-400 text-center whitespace-nowrap">Qty (sq ft)</span>
-              <span className="text-[11px] font-bold uppercase tracking-widest text-gray-400 text-right whitespace-nowrap">Subtotal</span>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Product Specification</span>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500 text-center whitespace-nowrap">Unit Price</span>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500 text-center whitespace-nowrap">Qty (sq ft)</span>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500 text-right whitespace-nowrap">Subtotal</span>
               <span className="w-11" />
             </div>
 
@@ -349,6 +499,10 @@ function CartPageContent() {
                 const lineTotal = item.price_per_sqft * item.cartQuantitySqft;
                 const draftVal = qtyDrafts[item.id];
                 const displayQty = draftVal !== undefined ? draftVal : String(item.cartQuantitySqft);
+                const specLine =
+                  item.dimensions && item.finish
+                    ? `${item.dimensions} · ${item.finish}`
+                    : item.dimensions || item.finish || "Architectural Tile Specification";
 
                 return (
                   <div
@@ -366,19 +520,20 @@ function CartPageContent() {
                             src={item.image || "/tiles/floor_agaria.jpg"}
                             alt={item.name}
                             fill
+                            sizes="80px"
                             className="object-cover group-hover:scale-105 transition-transform duration-500"
                           />
                         </Link>
                         <div className="min-w-0 flex-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-yellow-600 bg-yellow-500/10 px-2 py-0.5 rounded border border-yellow-500/20 mb-1 inline-block">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-yellow-500/10 px-2 py-0.5 rounded border border-yellow-500/20 mb-1 inline-block">
                             {item.category}
                           </span>
                           <h3 className="font-display font-bold text-zinc-900 text-base line-clamp-2 xl:truncate">
-                            <Link href={`/collections/${item.id}`} className="hover:text-accent transition-colors">
+                            <Link href={`/collections/${item.id}`} className="hover:text-amber-800 transition-colors">
                               {item.name}
                             </Link>
                           </h3>
-                          <p className="text-xs text-gray-400 mt-0.5">Architectural Tile Specification</p>
+                          <p className="text-xs text-gray-500 mt-0.5 truncate">{specLine}</p>
                         </div>
                       </div>
                       <button
@@ -395,7 +550,7 @@ function CartPageContent() {
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-3.5 sm:pt-4 border-t border-gray-100 xl:contents">
                       {/* Price per sq ft */}
                       <div className="flex justify-between sm:flex-col sm:items-start xl:items-center xl:justify-center items-center">
-                        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-gray-400 xl:hidden sm:mb-1">Unit Price</span>
+                        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-gray-500 xl:hidden sm:mb-1">Unit Price</span>
                         <span className="font-mono text-sm font-semibold text-zinc-900 whitespace-nowrap">
                           {formatCurrency(item.price_per_sqft)}
                         </span>
@@ -403,8 +558,8 @@ function CartPageContent() {
 
                       {/* Quantity Control Pill */}
                       <div className="flex justify-between sm:flex-col sm:items-center xl:justify-center items-center">
-                        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-gray-400 xl:hidden sm:mb-1">Qty (sq ft)</span>
-                        
+                        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-gray-500 xl:hidden sm:mb-1">Qty (sq ft)</span>
+
                         <div className="border border-gray-200 rounded-full flex items-center overflow-hidden bg-gray-50/80 shadow-sm focus-within:border-yellow-500 focus-within:ring-1 focus-within:ring-yellow-500/30 transition-all">
                           <button
                             type="button"
@@ -422,7 +577,7 @@ function CartPageContent() {
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
-                          
+
                           <input
                             type="text"
                             inputMode="numeric"
@@ -431,7 +586,6 @@ function CartPageContent() {
                             onChange={(e) => {
                               const raw = e.target.value;
                               if (!/^\d*$/.test(raw)) return;
-                              setQtyDrafts((prev) => ({ ...prev, [item.id]: raw }));
                               if (raw) {
                                 const parsed = parseInt(raw, 10);
                                 const max = item.stockSqft ?? Infinity;
@@ -439,11 +593,14 @@ function CartPageContent() {
                                   if (parsed > max) {
                                     showCartNotice(`Only ${max} sq\u00A0ft available for ${item.name}.`);
                                     updateQuantity(item.id, max);
+                                    setQtyDrafts((prev) => ({ ...prev, [item.id]: String(max) }));
+                                    return;
                                   } else {
                                     updateQuantity(item.id, parsed);
                                   }
                                 }
                               }
+                              setQtyDrafts((prev) => ({ ...prev, [item.id]: raw }));
                             }}
                             onBlur={() => {
                               const raw = qtyDrafts[item.id];
@@ -467,7 +624,7 @@ function CartPageContent() {
                             }}
                             className="font-mono text-center w-12 bg-transparent border-none outline-none text-sm font-bold text-zinc-900"
                           />
-                          
+
                           <button
                             type="button"
                             onClick={() => {
@@ -493,7 +650,7 @@ function CartPageContent() {
 
                       {/* Line Subtotal */}
                       <div className="flex justify-between sm:flex-col sm:items-end xl:justify-end items-center">
-                        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-gray-400 xl:hidden sm:mb-1">Subtotal</span>
+                        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-gray-500 xl:hidden sm:mb-1">Subtotal</span>
                         <span className="font-mono text-base font-bold text-zinc-900 whitespace-nowrap">
                           {formatCurrency(lineTotal)}
                         </span>
@@ -523,7 +680,7 @@ function CartPageContent() {
                 href="/collections"
                 className="text-xs font-bold uppercase tracking-widest text-gray-600 hover:text-zinc-900 transition-colors flex items-center gap-2"
               >
-                <span>← Continue Shopping</span>
+                <span>&larr; Continue Shopping</span>
               </Link>
               {confirmClear ? (
                 <div className="flex items-center gap-2">
@@ -540,7 +697,7 @@ function CartPageContent() {
                   <button
                     type="button"
                     onClick={() => setConfirmClear(false)}
-                    className="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1.5 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
+                    className="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1.5 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
                   >
                     Cancel
                   </button>
@@ -553,7 +710,7 @@ function CartPageContent() {
                     if (clearConfirmTimerRef.current) clearTimeout(clearConfirmTimerRef.current);
                     clearConfirmTimerRef.current = setTimeout(() => setConfirmClear(false), 4000);
                   }}
-                  className="text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-red-600 transition-colors shrink-0"
+                  className="text-xs font-bold uppercase tracking-widest text-gray-500 hover:text-red-600 transition-colors shrink-0"
                 >
                   Clear Cart
                 </button>
@@ -562,9 +719,8 @@ function CartPageContent() {
           </div>
 
           {/* ── Order Summary & Checkout Sidebar ────────────────── */}
-          <div className="lg:w-[380px] xl:w-[420px] shrink-0 motion-fade-up motion-delay-2">
+          <div id="checkout-summary" className="lg:w-[380px] xl:w-[420px] shrink-0 motion-fade-up motion-delay-2">
             <div className="bg-white/90 backdrop-blur-md rounded-3xl p-5 sm:p-6 shadow-xl border border-gray-100 sticky top-24 space-y-4">
-              
               <div className="pb-3 border-b border-gray-100">
                 <h2 className="text-lg font-display font-bold text-zinc-900 tracking-tight">
                   Checkout Summary
@@ -578,7 +734,6 @@ function CartPageContent() {
                   1. Fulfillment Option
                 </p>
                 <div className="grid grid-cols-2 gap-2.5">
-                  
                   {/* Pickup Option */}
                   <button
                     type="button"
@@ -639,21 +794,33 @@ function CartPageContent() {
                       <p className="text-[10px] font-bold uppercase tracking-widest text-gray-600">
                         Delivery Address
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowAddressForm(true)}
-                        className="text-[10px] font-bold uppercase text-yellow-700 hover:text-yellow-800"
-                      >
-                        + New
-                      </button>
-                    </div>
-
-                    {addresses.length === 0 ? (
-                      <div className="text-center py-3">
-                        <p className="text-xs text-gray-500 mb-2">No delivery address saved yet.</p>
+                      {user && (
                         <button
                           type="button"
-                          onClick={() => setShowAddressForm(true)}
+                          onClick={handleOpenAddressModal}
+                          className="text-[10px] font-bold uppercase text-amber-800 hover:text-amber-900"
+                        >
+                          + New
+                        </button>
+                      )}
+                    </div>
+
+                    {!user ? (
+                      <div className="text-center py-3">
+                        <p className="text-xs text-gray-600 mb-2">Sign in to manage or select a saved delivery address.</p>
+                        <Link
+                          href="/login?next=/cart"
+                          className="inline-block text-xs font-bold uppercase tracking-wider text-zinc-900 bg-yellow-400 hover:bg-yellow-500 px-4 py-2 rounded-xl shadow-sm transition-all"
+                        >
+                          Sign In to Add Address
+                        </Link>
+                      </div>
+                    ) : addresses.length === 0 ? (
+                      <div className="text-center py-3">
+                        <p className="text-xs text-gray-600 mb-2">No delivery address saved yet.</p>
+                        <button
+                          type="button"
+                          onClick={handleOpenAddressModal}
                           className="text-xs font-bold uppercase tracking-wider text-zinc-900 bg-yellow-400 hover:bg-yellow-500 px-4 py-2 rounded-xl shadow-sm transition-all"
                         >
                           + Add Delivery Address
@@ -678,12 +845,17 @@ function CartPageContent() {
                               onChange={() => setSelectedAddressId(addr.id)}
                               className="sr-only"
                             />
-                            <MapPin className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 ${
-                              selectedAddressId === addr.id ? "text-yellow-600" : "text-gray-400"
-                            }`} />
+                            <MapPin
+                              className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 ${
+                                selectedAddressId === addr.id ? "text-yellow-600" : "text-gray-400"
+                              }`}
+                            />
                             <div className="min-w-0">
                               <p className="text-xs font-bold text-zinc-900">{addr.label || "Address"}</p>
                               <p className="text-[11px] text-gray-600 truncate">{addr.line1}</p>
+                              {addr.line2 && (
+                                <p className="text-[10px] text-gray-500 truncate">{addr.line2}</p>
+                              )}
                             </div>
                           </label>
                         ))}
@@ -699,8 +871,6 @@ function CartPageContent() {
                   2. Payment Method
                 </p>
                 <div className="space-y-2">
-                  
-                  {/* Stripe Test Mode Option */}
                   <label
                     className={`flex items-center gap-3.5 p-3.5 cursor-pointer transition-all rounded-2xl ${
                       paymentMethod === "stripe"
@@ -723,9 +893,11 @@ function CartPageContent() {
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
                           Card / Wallet (Stripe)
-                          <span className="text-[9px] font-bold uppercase tracking-wider bg-yellow-50 text-yellow-800 px-1.5 py-0.5 rounded border border-yellow-200">
-                            Test Mode
-                          </span>
+                          {stripeTestMode && (
+                            <span className="text-[9px] font-bold uppercase tracking-wider bg-yellow-50 text-yellow-800 px-1.5 py-0.5 rounded border border-yellow-200">
+                              Test Mode
+                            </span>
+                          )}
                         </span>
                         {paymentMethod === "stripe" && (
                           <div className="w-4 h-4 bg-yellow-500 text-zinc-950 rounded-full flex items-center justify-center flex-shrink-0">
@@ -734,7 +906,7 @@ function CartPageContent() {
                         )}
                       </div>
                       <span className="text-[11px] text-gray-500 block mt-0.5">
-                        Official Stripe Cards, Apple Pay, Google Pay & Link
+                        Official Stripe Cards, Apple Pay, Google Pay &amp; Link
                       </span>
                     </div>
                   </label>
@@ -814,7 +986,6 @@ function CartPageContent() {
                       </div>
                     </label>
                   )}
-
                 </div>
               </div>
 
@@ -828,7 +999,7 @@ function CartPageContent() {
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-gray-500 font-medium">Shipping / Logistics</span>
-                  <span className="font-mono text-emerald-600 font-bold uppercase">
+                  <span className="font-mono text-emerald-700 font-bold uppercase">
                     {fulfillmentMethod === "pickup" ? "Free (Pickup)" : "Free (Island-wide)"}
                   </span>
                 </div>
@@ -842,42 +1013,83 @@ function CartPageContent() {
 
               {/* Error Notification */}
               {checkoutError && (
-                <div className="bg-red-50 border border-red-200 rounded-xl p-3.5 motion-fade-up">
+                <div role="alert" className="bg-red-50 border border-red-200 rounded-xl p-3.5 motion-fade-up">
                   <p className="text-xs font-semibold text-red-700">{checkoutError}</p>
                 </div>
               )}
 
               {/* Action Button */}
               <button
+                type="button"
                 onClick={handleCheckoutInitiation}
-                disabled={isCheckingOut || (Boolean(user) && fulfillmentMethod === "delivery" && !selectedAddressId)}
-                className="bg-zinc-900 text-white hover:bg-yellow-500 hover:text-black font-semibold rounded-xl py-4 w-full shadow-lg transition-all duration-300 text-center uppercase tracking-wider disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 group"
+                disabled={isCheckingOut}
+                className="bg-zinc-900 text-white hover:bg-zinc-800 font-semibold rounded-xl py-4 w-full shadow-lg transition-all duration-300 text-center uppercase tracking-wider disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 group"
               >
                 {isCheckingOut ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
                     <span>Processing Order...</span>
                   </>
+                ) : !user ? (
+                  <>
+                    <Lock className="w-4 h-4 text-yellow-400" />
+                    <span>Sign In to Checkout</span>
+                  </>
                 ) : paymentMethod === "stripe" ? (
                   <>
-                    <CreditCard className="w-4 h-4 text-yellow-400 group-hover:text-black transition-colors" />
-                    <span>Pay with Stripe (Test Mode)</span>
+                    <CreditCard className="w-4 h-4 text-yellow-400" />
+                    <span>{stripeTestMode ? "Pay with Stripe (Test Mode)" : "Pay with Stripe"}</span>
                   </>
                 ) : (
                   <>
-                    <Lock className="w-4 h-4 text-yellow-400 group-hover:text-black transition-colors" />
-                    <span>Confirm & Place Order</span>
+                    <Lock className="w-4 h-4 text-yellow-400" />
+                    <span>Confirm &amp; Place Order</span>
                   </>
                 )}
               </button>
 
-              <div className="flex items-center justify-center gap-2 text-[10px] text-gray-400">
+              {Boolean(user) && fulfillmentMethod === "delivery" && !selectedAddressId && (
+                <p className="text-[11px] text-amber-800 text-center font-medium">
+                  You&apos;ll be prompted to add a delivery address before placing this order.
+                </p>
+              )}
+
+              <div className="flex items-center justify-center gap-2 text-[10px] text-gray-500">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Stripe Test Mode & SSL Encrypted Checkout</span>
+                <span>
+                  {stripeTestMode
+                    ? "Stripe Test Mode & SSL Encrypted Checkout"
+                    : "Stripe & SSL Encrypted Checkout"}
+                </span>
               </div>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Sticky Mobile Checkout Summary Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <span className="text-[10px] uppercase tracking-widest text-gray-500 font-bold block">
+            {items.length} {items.length === 1 ? "Item" : "Items"} · Total
+          </span>
+          <span className="font-mono text-base font-bold text-zinc-900 truncate block">
+            {formatCurrency(cartTotal)}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={handleCheckoutInitiation}
+          disabled={isCheckingOut}
+          className="bg-zinc-900 text-white hover:bg-zinc-800 font-semibold rounded-xl py-3 px-5 text-xs uppercase tracking-wider shrink-0 flex items-center gap-2 disabled:opacity-60"
+        >
+          {isCheckingOut ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Lock className="w-3.5 h-3.5 text-yellow-400" />
+          )}
+          <span>{!user ? "Sign In" : "Checkout"}</span>
+        </button>
       </div>
 
       {/* Add Address Modal */}
@@ -899,7 +1111,7 @@ function CartPageContent() {
         totalAmount={cartTotal}
         fulfillmentMethod={fulfillmentMethod}
         addressId={selectedAddressId}
-        onPaymentSuccess={(paymentIntentId) => handleOnlineCheckout(paymentIntentId, "Stripe (Test Mode)")}
+        onPaymentSuccess={(paymentIntentId) => handleOnlineCheckout(paymentIntentId, stripeMethodLabel)}
       />
     </section>
   );
@@ -913,7 +1125,7 @@ export default function CartPage() {
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="w-8 h-8 animate-spin text-yellow-500" />
             <p className="text-xs uppercase font-bold tracking-widest text-gray-500">
-              Loading Cart & Checkout...
+              Loading Cart &amp; Checkout...
             </p>
           </div>
         </div>

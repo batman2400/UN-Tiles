@@ -1,13 +1,10 @@
 import React from "react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import {
-  IoHeadset,
-  IoBriefcase,
-  IoLocation,
-  IoMegaphone,
-} from "react-icons/io5";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Headphones, Briefcase, MapPin, Megaphone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { BUSINESS_EMAIL, BUSINESS_HOURS_DISPLAY } from "@/lib/seo";
 
 export interface ContactMethod {
   id: string;
@@ -28,15 +25,15 @@ export interface ContactBlockProps {
 const defaultMethods: ContactMethod[] = [
   {
     id: "support",
-    icon: <IoHeadset className="h-6 w-6" />,
+    icon: <Headphones className="h-6 w-6" />,
     title: "General Inquiries",
     description: "Questions about our tiles or need help choosing?",
-    actionLabel: "fade16022025@gmail.com",
-    actionUrl: "mailto:fade16022025@gmail.com",
+    actionLabel: BUSINESS_EMAIL,
+    actionUrl: `mailto:${BUSINESS_EMAIL}`,
   },
   {
     id: "sales",
-    icon: <IoBriefcase className="h-6 w-6" />,
+    icon: <Briefcase className="h-6 w-6" />,
     title: "Sales & Trade",
     description: "Discuss wholesale or large architectural projects.",
     actionLabel: "Call +94 77 350 8325",
@@ -44,15 +41,15 @@ const defaultMethods: ContactMethod[] = [
   },
   {
     id: "hq",
-    icon: <IoLocation className="h-6 w-6" />,
-    title: "Head Office",
-    description: "Visit our main showroom to see our collections.",
+    icon: <MapPin className="h-6 w-6" />,
+    title: "Colombo 05 Showroom",
+    description: `No. 161/A, Polhengoda Road, Colombo 05. ${BUSINESS_HOURS_DISPLAY}.`,
     actionLabel: "Get Directions",
     actionUrl: "https://maps.google.com/maps?q=6.8823419,79.8808345",
   },
   {
     id: "social",
-    icon: <IoMegaphone className="h-6 w-6" />,
+    icon: <Megaphone className="h-6 w-6" />,
     title: "Social Media",
     description: "Follow us on Facebook for the latest arrivals.",
     actionLabel: "Follow on Facebook",
@@ -86,33 +83,41 @@ export default function ContactBlock({
         </div>
 
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {contactMethods.map((method) => (
-            <Card
-              key={method.id}
-              className="bg-surface-container-lowest flex h-full flex-col overflow-hidden rounded-3xl border border-outline/25 p-0 premium-shadow hover:premium-shadow-lg transition-shadow duration-300 ring-0"
-            >
-              <CardContent className="flex flex-1 flex-col border-none p-6">
-                <div className="bg-accent/10 text-accent border border-accent/20 mb-6 inline-flex h-12 w-12 items-center justify-center rounded-2xl">
-                  {method.icon}
-                </div>
-                <h3 className="mb-2 text-xl font-display font-semibold text-on-surface">{method.title}</h3>
-                <p className="text-on-surface-variant text-sm mb-8 flex-1 leading-relaxed">
-                  {method.description}
-                </p>
-                <div className="mt-auto">
-                  <Button
-                    className="w-full h-auto py-3 px-4 rounded-xl bg-zinc-900 hover:bg-accent text-white text-xs font-semibold tracking-wider transition-colors truncate"
-                    render={<a href={method.actionUrl} target="_blank" rel="noopener noreferrer" />}
-                  >
-                    {method.actionLabel}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+          {contactMethods.map((method) => {
+            const isExternal = method.actionUrl.startsWith("http");
+            return (
+              <Card
+                key={method.id}
+                className="bg-surface-container-lowest flex h-full flex-col overflow-hidden rounded-3xl border border-outline/25 p-0 premium-shadow hover:premium-shadow-lg transition-shadow duration-300 ring-0"
+              >
+                <CardContent className="flex flex-1 flex-col border-none p-6">
+                  <div className="bg-accent/10 text-amber-800 border border-accent/20 mb-6 inline-flex h-12 w-12 items-center justify-center rounded-2xl" aria-hidden="true">
+                    {method.icon}
+                  </div>
+                  <h3 className="mb-2 text-xl font-display font-semibold text-on-surface">{method.title}</h3>
+                  <p className="text-on-surface-variant text-sm mb-8 flex-1 leading-relaxed">
+                    {method.description}
+                  </p>
+                  <div className="mt-auto">
+                    <a
+                      href={method.actionUrl}
+                      target={isExternal ? "_blank" : undefined}
+                      rel={isExternal ? "noopener noreferrer" : undefined}
+                      title={method.actionLabel}
+                      className={cn(
+                        buttonVariants({ variant: "default", size: "sm" }),
+                        "w-full min-h-11 h-auto py-3 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold tracking-wider transition-colors"
+                      )}
+                    >
+                      <span className="truncate">{method.actionLabel}</span>
+                    </a>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       </div>
     </section>
   );
 }
-

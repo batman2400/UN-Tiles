@@ -30,6 +30,7 @@ export function ParallaxLayer({
     }
 
     let rafId = 0;
+    let isVisible = false;
 
     const updateOffset = () => {
       const rect = layer.getBoundingClientRect();
@@ -43,22 +44,31 @@ export function ParallaxLayer({
     };
 
     const onScrollOrResize = () => {
-      if (rafId !== 0) {
+      if (!isVisible || rafId !== 0) {
         return;
       }
-
       rafId = window.requestAnimationFrame(updateOffset);
     };
 
-    updateOffset();
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible) {
+          onScrollOrResize();
+        }
+      },
+      { rootMargin: "120px 0px" }
+    );
+
+    observer.observe(layer);
     window.addEventListener("scroll", onScrollOrResize, { passive: true });
-    window.addEventListener("resize", onScrollOrResize);
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
 
     return () => {
+      observer.disconnect();
       if (rafId !== 0) {
         window.cancelAnimationFrame(rafId);
       }
-
       window.removeEventListener("scroll", onScrollOrResize);
       window.removeEventListener("resize", onScrollOrResize);
     };

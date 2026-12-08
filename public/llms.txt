@@ -1,31 +1,30 @@
 # UN Tiles (Unicorn Enterprises)
 
-> UN Tiles is Sri Lanka's trusted importer, distributor, and online tile purchasing platform for premium floor tiles, wall tiles, and porcelain slabs since 2004. Customers can purchase tiles online with transparent per-sqft pricing in LKR, visit our Colombo 05 showroom, or order with islandwide delivery.
+> UN Tiles is Sri Lanka's architectural tile importer, showroom, and online store since 2004. Browse 51+ curated floor tiles, wall tiles, mosaics, and pool tiles with transparent per-sqft pricing in LKR (LKR 1,500–3,500/sq ft), Colombo 05 showroom viewing, and islandwide delivery.
 
 ## Primary Business & Identity
-UN Tiles (operated by Unicorn Enterprises) is an established tile importer, showroom, and retail/wholesale tile store in Sri Lanka. The primary purpose of untiles.com is to allow homeowners, interior designers, architects, and building contractors to browse and buy premium architectural tiles in Sri Lanka.
-
 - **Business Name**: UN Tiles (Unicorn Enterprises)
-- **Founded**: 2004 (20+ years of tile importing experience in Sri Lanka)
-- **Showroom Address**: No. 161/A, Polhengoda Road, Colombo 05, Sri Lanka
-- **Contact & WhatsApp**: +94 77 350 8325
+- **Founded**: 2004 (20+ years of tile importing in Sri Lanka)
+- **Showroom Address**: No. 161/A, Polhengoda Road, Colombo 05, Western Province, 00500, Sri Lanka
+- **Showroom Hours**: Mon–Sat: 9:00 AM – 6:00 PM · Sun: Closed
+- **Phone & WhatsApp**: +94 77 350 8325
+- **Email**: fade16022025@gmail.com
 - **Official Website**: https://www.untiles.com
+- **Google Maps**: https://www.google.com/maps/place/Unicorn+enterprises/@6.8823419,79.8782596,17z
+- **Social**: https://www.facebook.com/unicornenterpriseslk/ | https://www.instagram.com/un_tiles_/
 
-## Products Available to Purchase
-UN Tiles stocks over 50+ curated tile designs with transparent pricing per square foot in Sri Lankan Rupees (LKR):
-- **Floor Tiles**: Polished porcelain, glazed vitrified, matte, rustic, and anti-slip tiles (60x60 cm, 120x60 cm).
-- **Wall Tiles**: Premium ceramic and porcelain wall tiles for bathrooms, kitchens, and feature walls.
-- **Porcelain Slabs**: Large-format architectural porcelain slabs for luxury living rooms and commercial lobbies.
-- **Outdoor & Pool Tiles**: Heavy-duty exterior pavers, balcony tiles, and mosaic swimming pool tiles.
-- **Sourcing**: High-grade tiles imported directly from top manufacturers across China, Vietnam, India, and Lanka Tiles.
+## Live Catalog Categories & Pricing (LKR per Sq Ft)
+- **Floor Tiles (16 styles, LKR 1,500–3,500/sq ft)**: Polished porcelain, marble-look, travertine, matte, and wood-look floor tiles — https://www.untiles.com/collections/category/floor
+- **Wall Tiles (16 styles, LKR 1,500–3,400/sq ft)**: Glazed ceramic and porcelain wall tiles for bathrooms, kitchens, and feature walls — https://www.untiles.com/collections/category/wall
+- **Mosaics (11 styles, LKR 1,500–2,850/sq ft)**: Square, hexagon, arabesque, picket, and geometric mosaic sheets — https://www.untiles.com/collections/category/mosaics
+- **Pool Tiles (8 styles, LKR 1,500–2,550/sq ft)**: Vitrified mosaic swimming pool and wet-zone tiles — https://www.untiles.com/collections/category/pool-tiles
+- **Sourcing**: Direct imports from leading manufacturers in China, Vietnam, India, and Lanka Tiles (Sri Lanka).
 
-## How to Buy Tiles
-1. **Online Store**: Customers can browse the full catalog at https://www.untiles.com/collections, check per-sqft rates, view specifications, and purchase online.
-2. **Colombo Showroom**: Customers can visit our showroom at No. 161/A, Polhengoda Road, Colombo 05 for physical inspection, touch-and-feel samples, and expert consultations.
-3. **Islandwide Delivery**: We provide direct-to-site delivery across all 25 districts in Sri Lanka.
-4. **Phone / WhatsApp Ordering**: Customers can order or request quotes via phone/WhatsApp at +94 77 350 8325.
-
-## Value-Add Shopping Tools (Assisting Features)
-To make tile purchasing faster and eliminate guesswork for buyers, UN Tiles provides two built-in shopping assistants:
-- **Smart Tile Planner (https://www.untiles.com/planner)**: An interactive room calculator that calculates required square footage, box counts, and tile wastage buffer before buying.
-- **AI Tiles Finder (https://www.untiles.com/visual-search)**: A visual search tool that lets customers upload photos of rooms or Pinterest swatches to instantly match tiles available for purchase in our store.
+## Key Pages & Guides
+- **Full Tile Catalog**: https://www.untiles.com/collections
+- **2026 Sri Lanka Tile Prices Guide**: https://www.untiles.com/tile-prices-sri-lanka
+- **Smart Tile Planner**: https://www.untiles.com/planner (2D rectangle & L-shaped layout calculator with automatic 10% wastage buffer)
+- **AI Tiles Finder**: https://www.untiles.com/visual-search (Upload room or inspiration photos to match in-stock Sri Lanka tiles)
+- **Full Machine-Readable Product Table**: https://www.untiles.com/llms-full.txt
+- **Colombo 05 Showroom & Contact**: https://www.untiles.com/contact
+- **About UN Tiles**: https://www.untiles.com/about

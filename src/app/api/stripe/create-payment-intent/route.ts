@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { parseCheckoutItems, priceCartItems } from "@/lib/checkoutCart";
-import { getStripeServerClient } from "@/lib/stripe";
+import { getStripeServerClient, isStripeTestMode } from "@/lib/stripe";
 import { checkRateLimit } from "@/lib/rate-limit";
+
+function getStripeErrorCode(error: unknown): string {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+  }
+  return "";
+}
 
 function isCurrencyUnsupported(error: unknown): boolean {
   const message = error instanceof Error ? error.message.toLowerCase() : "";
@@ -32,7 +40,7 @@ export async function POST(request: NextRequest) {
 
     if (authError || !user) {
       return NextResponse.json(
-        { error: "Authentication required to initiate Stripe test checkout." },
+        { error: "Authentication required to initiate online card checkout." },
         { status: 401 }
       );
     }
@@ -69,6 +77,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: priced.error }, { status: priced.status });
     }
 
+    const testMode = isStripeTestMode();
+
     try {
       const paymentIntent = await stripe.paymentIntents.create({
         amount: priced.cart.stripeAmount,
@@ -84,7 +94,7 @@ export async function POST(request: NextRequest) {
           itemsSummary: priced.cart.itemSummaries.join(", ").slice(0, 450),
           totalAmountLKR: String(priced.cart.totalLKR),
           cartFingerprint: priced.cart.fingerprint,
-          environment: "stripe_test_mode",
+          environment: testMode ? "stripe_test_mode" : "stripe_live_mode",
         },
       });
 
@@ -92,9 +102,26 @@ export async function POST(request: NextRequest) {
         clientSecret: paymentIntent.client_secret,
         paymentIntentId: paymentIntent.id,
         amountLKR: priced.cart.totalLKR,
+        testMode,
       });
     } catch (createError: unknown) {
       console.error("Stripe PaymentIntent creation error:", createError);
+      const code = getStripeErrorCode(createError);
+      if (code === "amount_too_large") {
+        return NextResponse.json(
+          {
+            error:
+              "Order total exceeds the online card transaction limit (LKR 999,999). Please choose Cash on Delivery or Showroom Pickup for bulk architectural orders.",
+          },
+          { status: 400 }
+        );
+      }
+      if (code === "amount_too_small") {
+        return NextResponse.json(
+          { error: "Order total is below the minimum card transaction amount." },
+          { status: 400 }
+        );
+      }
       if (isCurrencyUnsupported(createError)) {
         return NextResponse.json(
           {

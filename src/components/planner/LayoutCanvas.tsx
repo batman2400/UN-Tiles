@@ -1,23 +1,28 @@
 "use client";
 
-import { useId } from "react";
-import { polygonToPath } from "@/lib/tile-planner";
-import type { PlannerResult } from "@/lib/tile-planner";
+import { useId, useState } from "react";
+import { ZoomIn, ZoomOut } from "lucide-react";
+import { polygonToPath, type LengthUnit, type PlannerResult } from "@/lib/tile-planner";
+
+const MAX_SVG_TILES = 4000;
 
 export function LayoutCanvas({
   result,
   widthLabel,
   heightLabel,
+  unit = "ft",
 }: {
   result: PlannerResult | null;
   widthLabel?: string;
   heightLabel?: string;
+  unit?: LengthUnit;
 }) {
   const uid = useId().replace(/:/g, "");
+  const [zoom, setZoom] = useState<1 | 1.5 | 2>(1);
 
   if (!result) {
     return (
-      <div className="flex items-center justify-center aspect-[4/3] rounded-2xl border border-dashed border-gray-200 bg-gray-50 text-sm text-gray-400">
+      <div className="flex items-center justify-center aspect-[4/3] rounded-2xl border border-dashed border-gray-200 bg-gray-50 text-sm text-gray-500 px-4 text-center">
         Enter a room and choose a tile to preview the layout.
       </div>
     );
@@ -34,99 +39,169 @@ export function LayoutCanvas({
   const pairSet = new Set(pairedCutIds.flat());
   const path = polygonToPath(poly);
 
+  const hatchSize = Math.max(8, maxDim / 80);
+  const isDense = tiles.length > MAX_SVG_TILES;
+  const formatUnit = (mm: number) => {
+    const val = unit === "ft" ? mm / 304.8 : mm / 1000;
+    return `${Math.round(val * 100) / 100} ${unit}`;
+  };
+
   return (
     <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
-      <svg
-        viewBox={`${-(pad + leftExtra)} ${-(pad + topExtra)} ${room.width + pad * 2 + leftExtra} ${room.height + pad * 2 + topExtra}`}
-        className="w-full h-auto max-h-[min(58vh,500px)] bg-[#f7f5f2]"
-        role="img"
-        aria-label="Tile layout preview"
-      >
-        <defs>
-          <clipPath id={clipId}>
-            <path d={path} />
-          </clipPath>
-          <pattern
-            id={hatchId}
-            patternUnits="userSpaceOnUse"
-            width={Math.max(8, room.width / 80)}
-            height={Math.max(8, room.height / 80)}
-            patternTransform="rotate(45)"
-          >
-            <line
-              x1="0"
-              y1="0"
-              x2="0"
-              y2={Math.max(8, room.height / 80)}
-              stroke="#9f403d"
-              strokeWidth={Math.max(1.5, room.width / 400)}
-              strokeOpacity="0.45"
-            />
-          </pattern>
-        </defs>
+      {/* Blueprint toolbar */}
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-gray-100 bg-gray-50/70">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+          2D Layout Blueprint
+        </span>
+        <div className="inline-flex items-center gap-1 rounded-lg bg-white border border-gray-200 p-0.5">
+          {([1, 1.5, 2] as const).map((level) => (
+            <button
+              key={level}
+              type="button"
+              onClick={() => setZoom(level)}
+              aria-pressed={zoom === level}
+              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md transition-colors ${
+                zoom === level
+                  ? "bg-zinc-900 text-white"
+                  : "text-gray-600 hover:text-zinc-900"
+              }`}
+            >
+              {level === 1 ? (
+                <ZoomOut className="w-3 h-3" />
+              ) : (
+                <ZoomIn className="w-3 h-3" />
+              )}
+              <span>{level}x</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
-        <path d={path} fill="#efeae3" />
-
-        <g clipPath={`url(#${clipId})`}>
-          {tiles.map((tile) => {
-            const paired = pairSet.has(tile.id);
-            const isCut = tile.kind === "cut";
-            const fill = isCut ? `url(#${hatchId})` : "rgba(180, 83, 9, 0.18)";
-            const stroke = isCut
-              ? paired
-                ? "rgba(15, 118, 110, 0.9)"
-                : "rgba(159, 64, 61, 0.75)"
-              : "rgba(180, 83, 9, 0.55)";
-            return (
-              <rect
-                key={tile.id}
-                x={tile.x}
-                y={tile.y}
-                width={tile.w}
-                height={tile.h}
-                fill={fill}
-                stroke={stroke}
-                strokeWidth={Math.max(1, Math.min(tile.w, tile.h) / (paired ? 50 : 80))}
+      <div className="overflow-auto bg-[#f7f5f2] max-h-[min(62vh,540px)]">
+        <svg
+          viewBox={`${-(pad + leftExtra)} ${-(pad + topExtra)} ${room.width + pad * 2 + leftExtra} ${room.height + pad * 2 + topExtra}`}
+          style={{ width: `${zoom * 100}%` }}
+          className="h-auto block bg-[#f7f5f2] transition-[width] duration-200"
+          role="img"
+          aria-label="Tile layout preview"
+        >
+          <defs>
+            <clipPath id={clipId}>
+              <path d={path} />
+            </clipPath>
+            <pattern
+              id={hatchId}
+              patternUnits="userSpaceOnUse"
+              width={hatchSize}
+              height={hatchSize}
+              patternTransform="rotate(45)"
+            >
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2={hatchSize}
+                stroke="#9f403d"
+                strokeWidth={Math.max(1.5, maxDim / 400)}
+                strokeOpacity="0.45"
               />
-            );
-          })}
-        </g>
+            </pattern>
+          </defs>
 
-        <path d={path} fill="none" stroke="#1c1917" strokeWidth={Math.max(2, pad * 0.12)} />
+          <path d={path} fill="#efeae3" />
 
-        {widthLabel && (
-          <text
-            x={room.width / 2}
-            y={-(topExtra * 0.42)}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fill="#57534e"
-            fontSize={labelSize}
-            fontWeight="600"
-            fontFamily="var(--font-sans), sans-serif"
-          >
-            {widthLabel}
-          </text>
-        )}
+          {!isDense && (
+            <g clipPath={`url(#${clipId})`}>
+              {tiles.map((tile) => {
+                const paired = pairSet.has(tile.id);
+                const isCut = tile.kind === "cut";
+                const fill = isCut ? `url(#${hatchId})` : "rgba(180, 83, 9, 0.18)";
+                const stroke = isCut
+                  ? paired
+                    ? "rgba(15, 118, 110, 0.9)"
+                    : "rgba(159, 64, 61, 0.75)"
+                  : "rgba(180, 83, 9, 0.55)";
+                return (
+                  <rect
+                    key={tile.id}
+                    x={tile.x}
+                    y={tile.y}
+                    width={tile.w}
+                    height={tile.h}
+                    fill={fill}
+                    stroke={stroke}
+                    strokeWidth={Math.max(1, Math.min(tile.w, tile.h) / (paired ? 50 : 80))}
+                  />
+                );
+              })}
+            </g>
+          )}
 
-        {heightLabel && (
-          <text
-            x={-(leftExtra * 0.48)}
-            y={room.height / 2}
-            textAnchor="middle"
-            dominantBaseline="central"
-            transform={`rotate(-90 ${-(leftExtra * 0.48)} ${room.height / 2})`}
-            fill="#57534e"
-            fontSize={labelSize}
-            fontWeight="600"
-            fontFamily="var(--font-sans), sans-serif"
-          >
-            {heightLabel}
-          </text>
-        )}
-      </svg>
+          <path d={path} fill="none" stroke="#1c1917" strokeWidth={Math.max(2, pad * 0.12)} />
 
-      <div className="flex flex-wrap gap-4 px-4 py-3 border-t border-gray-100 text-[11px] uppercase tracking-wider text-gray-500">
+          {widthLabel && (
+            <text
+              x={room.width / 2}
+              y={-(topExtra * 0.42)}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fill="#57534e"
+              fontSize={labelSize}
+              fontWeight="600"
+              fontFamily="var(--font-sans), sans-serif"
+            >
+              {widthLabel}
+            </text>
+          )}
+
+          {heightLabel && (
+            <text
+              x={-(leftExtra * 0.48)}
+              y={room.height / 2}
+              textAnchor="middle"
+              dominantBaseline="central"
+              transform={`rotate(-90 ${-(leftExtra * 0.48)} ${room.height / 2})`}
+              fill="#57534e"
+              fontSize={labelSize}
+              fontWeight="600"
+              fontFamily="var(--font-sans), sans-serif"
+            >
+              {heightLabel}
+            </text>
+          )}
+
+          {room.notch && (
+            <text
+              x={
+                room.notch.corner === "NW" || room.notch.corner === "SW"
+                  ? room.notch.width / 2
+                  : room.width - room.notch.width / 2
+              }
+              y={
+                room.notch.corner === "NW" || room.notch.corner === "NE"
+                  ? room.notch.height / 2
+                  : room.height - room.notch.height / 2
+              }
+              textAnchor="middle"
+              dominantBaseline="central"
+              fill="#78716c"
+              fontSize={Math.max(labelSize * 0.75, 11)}
+              fontWeight="600"
+              fontFamily="var(--font-sans), sans-serif"
+            >
+              Notch {formatUnit(room.notch.width)} × {formatUnit(room.notch.height)}
+            </text>
+          )}
+        </svg>
+      </div>
+
+      {isDense && (
+        <p className="px-4 py-2 text-xs text-amber-800 bg-amber-50 border-t border-amber-100">
+          Layout calculations are exact ({tiles.length.toLocaleString()} pieces), though individual tile lines are hidden at this extreme density for smooth performance.
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-4 px-4 py-3 border-t border-gray-100 text-[11px] uppercase tracking-wider text-gray-600">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-3 rounded-sm bg-accent/30 border border-accent/60" />
           Uncut
