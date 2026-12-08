@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, Upload } from "lucide-react";
 import { updateProduct } from "@/app/actions/admin";
 import { createClient } from "@/utils/supabase/client";
 import { useModalBehavior } from "@/hooks/useModalBehavior";
@@ -12,6 +12,9 @@ const ALLOWED_UPLOAD_TYPES: Record<string, string> = {
   "image/webp": "webp",
 };
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+const INPUT_CLASS =
+  "w-full px-3 py-2 bg-white border border-[#e0d9cf] rounded-lg text-sm text-[#1c1917] placeholder:text-stone-400 focus:border-[#b8860b] focus:ring-2 focus:ring-[#b8860b]/15 outline-none transition-colors";
 
 export interface EditableProduct {
   id: string;
@@ -177,7 +180,7 @@ export function EditProductModal({
   return (
     <>
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] animate-[fade-in_0.2s_ease-out]"
+        className="fixed inset-0 bg-[#1c1917]/50 backdrop-blur-[2px] z-[200] animate-[fade-in_0.2s_ease-out]"
         onClick={() => {
           if (!isSubmitting) onClose();
         }}
@@ -187,174 +190,203 @@ export function EditProductModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-product-modal-title"
-        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-1.5rem)] max-w-2xl bg-white rounded-2xl shadow-2xl z-[201] animate-[scale-in_0.2s_ease-out] overflow-hidden flex flex-col max-h-[min(90vh,100dvh-1.5rem)]"
+        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-1.5rem)] max-w-2xl bg-white rounded-xl border border-[#e7e2da] shadow-2xl z-[201] animate-[scale-in_0.2s_ease-out] overflow-hidden flex flex-col max-h-[min(90vh,100dvh-1.5rem)]"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/50">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#e7e2da] bg-[#faf8f5] shrink-0">
           <div>
-            <h3 id="edit-product-modal-title" className="font-bold text-gray-900">Edit Product</h3>
-            <p className="text-xs text-gray-500 font-mono mt-0.5">{product.sku}</p>
+            <h3 id="edit-product-modal-title" className="font-semibold text-[#1c1917] text-base">
+              Edit Product
+            </h3>
+            <p className="text-xs text-[#78716c] font-mono mt-0.5">{product.sku}</p>
           </div>
           <button
             type="button"
             disabled={isSubmitting}
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-900 p-1 rounded-md transition-colors disabled:opacity-50"
+            className="text-[#78716c] hover:text-[#1c1917] p-1 rounded-lg hover:bg-[#efe9e2] transition-colors disabled:opacity-50"
             aria-label="Close"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4 overflow-y-auto">
-          {error && (
-            <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm font-semibold border border-red-200/50">
-              {error}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Product Name</label>
-              <input
-                type="text"
-                name="name"
-                required
-                value={formData.name}
-                onChange={handleChange}
-                className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 focus:bg-white focus:border-accent outline-none transition-all"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">SKU</label>
-              <input
-                type="text"
-                name="sku"
-                required
-                value={formData.sku}
-                onChange={handleChange}
-                className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-mono text-gray-900 focus:bg-white focus:border-accent outline-none transition-all"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Category</label>
-              <select
-                name="category_slug"
-                required
-                value={formData.category_slug}
-                onChange={handleChange}
-                className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 focus:bg-white focus:border-accent outline-none transition-all"
-              >
-                {categories.map((c) => (
-                  <option key={c.slug} value={c.slug}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Dimensions</label>
-              <input
-                type="text"
-                name="dimensions"
-                required
-                value={formData.dimensions}
-                onChange={handleChange}
-                className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 focus:bg-white focus:border-accent outline-none transition-all"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Price / SqFt (LKR)</label>
-              <input
-                type="number"
-                name="price_per_sqft"
-                required
-                min={1}
-                value={formData.price_per_sqft}
-                onChange={handleChange}
-                className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 focus:bg-white focus:border-accent outline-none transition-all"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Finish</label>
-              <input
-                type="text"
-                name="finish"
-                value={formData.finish}
-                onChange={handleChange}
-                className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 focus:bg-white focus:border-accent outline-none transition-all"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Application</label>
-              <input
-                type="text"
-                name="application"
-                value={formData.application}
-                onChange={handleChange}
-                className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 focus:bg-white focus:border-accent outline-none transition-all"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-              Replace Product Image <span className="font-normal text-gray-400 lowercase">(optional)</span>
-            </label>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={handleImageChange}
-              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 focus:bg-white focus:border-accent outline-none transition-all file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-zinc-900 file:text-white hover:file:bg-accent hover:file:text-black cursor-pointer"
-            />
-            {(imagePreview || formData.image) && (
-              <div className="mt-3 relative flex items-center gap-3 p-2 bg-gray-50 border border-gray-200 rounded-lg">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={imagePreview || formData.image}
-                  alt={formData.name || "Product preview"}
-                  className="w-14 h-14 object-cover rounded-md border border-gray-200"
-                />
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium text-gray-800 truncate">
-                    {imageFile ? imageFile.name : formData.image}
-                  </p>
-                  {imageFile && (
-                    <p className="text-[11px] text-gray-500">
-                      {(imageFile.size / 1024).toFixed(1)} KB
-                    </p>
-                  )}
-                </div>
-                {imageFile && (
-                  <button
-                    type="button"
-                    onClick={handleRemoveImage}
-                    className="p-1 text-gray-400 hover:text-red-600 rounded transition-colors"
-                    title="Discard new upload"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 flex flex-col gap-4 overflow-y-auto">
+            {error && (
+              <div className="p-3 rounded-lg bg-red-50 text-red-800 text-xs font-medium border border-red-200">
+                {error}
               </div>
             )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[#57534e] mb-1.5">
+                  Product Name
+                </label>
+                <input
+                  type="text"
+                  name="name"
+                  required
+                  value={formData.name}
+                  onChange={handleChange}
+                  className={INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#57534e] mb-1.5">SKU</label>
+                <input
+                  type="text"
+                  name="sku"
+                  required
+                  value={formData.sku}
+                  onChange={handleChange}
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[#57534e] mb-1.5">
+                  Category
+                </label>
+                <select
+                  name="category_slug"
+                  required
+                  value={formData.category_slug}
+                  onChange={handleChange}
+                  className={INPUT_CLASS}
+                >
+                  {categories.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#57534e] mb-1.5">
+                  Dimensions
+                </label>
+                <input
+                  type="text"
+                  name="dimensions"
+                  required
+                  value={formData.dimensions}
+                  onChange={handleChange}
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[#57534e] mb-1.5">
+                  Price / sq ft (LKR)
+                </label>
+                <input
+                  type="number"
+                  name="price_per_sqft"
+                  required
+                  min={1}
+                  value={formData.price_per_sqft}
+                  onChange={handleChange}
+                  className={INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#57534e] mb-1.5">Finish</label>
+                <input
+                  type="text"
+                  name="finish"
+                  value={formData.finish}
+                  onChange={handleChange}
+                  className={INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#57534e] mb-1.5">
+                  Application
+                </label>
+                <input
+                  type="text"
+                  name="application"
+                  value={formData.application}
+                  onChange={handleChange}
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#57534e] mb-1.5">
+                Replace Product Image <span className="text-[#78716c] font-normal">(optional)</span>
+              </label>
+              <label className="flex items-center gap-3 p-3.5 rounded-lg border border-dashed border-[#d6cfc4] bg-[#faf8f5] hover:border-[#b8860b] transition-colors cursor-pointer">
+                <div className="w-9 h-9 rounded-lg bg-white border border-[#e7e2da] flex items-center justify-center text-[#57534e] shrink-0">
+                  <Upload className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-[#1c1917]">
+                    {imageFile ? "Replace selected image" : "Choose replacement image"}
+                  </p>
+                  <p className="text-xs text-[#78716c]">JPEG, PNG, or WebP · Max 5 MB</p>
+                </div>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleImageChange}
+                  className="sr-only"
+                />
+              </label>
+
+              {(imagePreview || formData.image) && (
+                <div className="mt-2.5 flex items-center gap-3 p-2.5 bg-[#faf8f5] border border-[#e7e2da] rounded-lg">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={imagePreview || formData.image}
+                    alt={formData.name || "Product preview"}
+                    className="w-12 h-12 object-cover rounded-md border border-[#e7e2da]"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-medium text-[#1c1917] truncate">
+                      {imageFile ? imageFile.name : formData.image}
+                    </p>
+                    {imageFile && (
+                      <p className="text-[11px] text-[#78716c]">
+                        {(imageFile.size / 1024).toFixed(1)} KB
+                      </p>
+                    )}
+                  </div>
+                  {imageFile && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveImage}
+                      className="p-1 text-[#78716c] hover:text-red-600 rounded transition-colors"
+                      title="Discard new upload"
+                      aria-label="Discard new upload"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="mt-2 flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+          <div className="px-6 py-3.5 border-t border-[#e7e2da] bg-[#faf8f5]/70 flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={onClose}
-              className="px-4 py-2.5 rounded-lg border border-gray-200 text-xs font-bold uppercase tracking-wider text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50"
+              className="px-4 py-2 rounded-lg border border-[#e0d9cf] bg-white text-xs font-medium text-[#1c1917] hover:bg-[#f5f2ed] transition-colors disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-2.5 bg-zinc-900 text-white text-xs font-bold uppercase tracking-wider rounded-lg hover:bg-accent hover:text-black transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              className="px-5 py-2 bg-[#1c1917] text-white text-xs font-medium rounded-lg hover:bg-[#2e2a27] transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Changes"}
             </button>

@@ -27,8 +27,6 @@ export default async function AdminAuditLogPage() {
     redirect("/login");
   }
 
-  // The audit_log table only exists after migrations/007_add_audit_log.sql has
-  // been run against the project — surface that clearly instead of a raw error.
   const tableMissing = logRes.error?.code === "42P01";
   if (logRes.error && !tableMissing) {
     console.error("Failed to load audit log:", logRes.error);
@@ -45,12 +43,14 @@ export default async function AdminAuditLogPage() {
   }));
 
   return (
-    <div className="max-w-6xl mx-auto">
+    <div className="max-w-[1360px] mx-auto">
       {tableMissing ? (
-        <div className="bg-white rounded-3xl border border-amber-200 shadow-sm p-8 text-center animate-[page-enter_300ms_ease-out]">
-          <h2 className="text-xl font-bold text-gray-900 mb-2">Audit Log Not Set Up Yet</h2>
-          <p className="text-sm text-gray-500 max-w-md mx-auto">
-            Run <code className="px-1.5 py-0.5 bg-gray-100 rounded font-mono text-xs">migrations/007_add_audit_log.sql</code> in
+        <div className="bg-white rounded-xl border border-amber-200 shadow-[0_1px_2px_rgba(28,25,23,0.04)] p-8 text-center">
+          <h1 className="text-lg font-semibold text-[#1c1917] mb-2">
+            Audit Log Not Configured
+          </h1>
+          <p className="text-sm text-[#57534e] max-w-md mx-auto">
+            Run <code className="px-1.5 py-0.5 bg-[#faf8f5] border border-[#e7e2da] rounded font-mono text-xs">migrations/007_add_audit_log.sql</code> in
             your Supabase SQL Editor to create the audit trail table, then refresh this page.
           </p>
         </div>

@@ -27,7 +27,7 @@ export default async function AdminLayout({
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role")
+    .select("role, first_name, last_name, email")
     .eq("id", user.id)
     .single();
 
@@ -35,10 +35,14 @@ export default async function AdminLayout({
     redirect("/");
   }
 
+  const fullName = `${profile.first_name ?? ""} ${profile.last_name ?? ""}`.trim();
+  const adminEmail = profile.email || user.email || "";
+  const adminName = fullName || (adminEmail ? adminEmail.split("@")[0] : "Admin");
+
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col lg:flex-row p-3 sm:p-4 gap-4 lg:gap-6 overflow-x-clip">
-      <AdminSidebar />
-      <main id="main-content" className="flex-1 min-w-0 min-h-0 lg:min-h-screen">
+    <div className="min-h-screen bg-[#f6f4f0] text-[#1c1917] flex flex-col lg:flex-row overflow-x-clip">
+      <AdminSidebar adminUser={{ name: adminName, email: adminEmail }} />
+      <main id="main-content" className="flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {children}
       </main>
       <NewOrderNotifier />

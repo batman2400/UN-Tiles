@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShoppingCart, X } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
+import { formatOrderDisplayId, parseAndFormatTotal } from "@/lib/orderFormatting";
 
 interface Toast {
   id: string;
@@ -51,29 +52,33 @@ export function NewOrderNotifier() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 right-4 sm:left-auto sm:right-4 z-[300] flex flex-col gap-3 w-auto sm:w-full max-w-sm">
+    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 right-4 sm:left-auto sm:right-5 z-[300] flex flex-col gap-2.5 w-auto sm:w-full max-w-sm">
       {toasts.map((toast) => (
         <div
           key={toast.id}
           role="status"
-          className="flex items-start gap-3 bg-zinc-900 text-white rounded-2xl shadow-2xl p-4 cursor-pointer animate-in slide-in-from-bottom-4 fade-in duration-300 hover:bg-zinc-800 transition-colors"
+          className="flex items-start gap-3 bg-[#1c1917] text-white border border-white/10 rounded-xl shadow-xl p-3.5 cursor-pointer animate-in slide-in-from-bottom-4 fade-in duration-200 hover:bg-[#2a2623] transition-colors"
           onClick={() => router.push("/admin/orders")}
         >
-          <div className="w-9 h-9 rounded-xl bg-accent/20 flex items-center justify-center flex-shrink-0">
-            <ShoppingCart className="w-4 h-4 text-accent" />
+          <div className="w-8 h-8 rounded-lg bg-[#b8860b]/20 flex items-center justify-center shrink-0">
+            <ShoppingCart className="w-4 h-4 text-[#d4a942]" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold">New order received!</p>
-            <p className="text-xs text-gray-400 mt-0.5 truncate">
-              #{toast.orderId.substring(0, 8).toUpperCase()} · {toast.total}
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-medium text-white">New order received</p>
+              <span className="text-[11px] font-medium text-[#d4a942] shrink-0">View →</span>
+            </div>
+            <p className="text-xs text-stone-400 mt-0.5 truncate tabular-nums">
+              #{formatOrderDisplayId(toast.orderId)} · {parseAndFormatTotal(toast.total)}
             </p>
           </div>
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               dismiss(toast.id);
             }}
-            className="text-gray-400 hover:text-white flex-shrink-0"
+            className="text-stone-400 hover:text-white p-0.5 rounded transition-colors shrink-0"
             aria-label="Dismiss notification"
           >
             <X className="w-4 h-4" />

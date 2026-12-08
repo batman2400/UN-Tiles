@@ -1,9 +1,14 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { InventoryTable, type AdminProduct } from "./InventoryTable";
+import { InventoryTable, type AdminProduct, type StockFilter } from "./InventoryTable";
 
-export default async function AdminInventoryPage() {
+export default async function AdminInventoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ stock?: string; category?: string }>;
+}) {
   const supabase = await createClient();
+  const resolvedParams = await searchParams;
 
   const {
     data: { user },
@@ -52,12 +57,21 @@ export default async function AdminInventoryPage() {
   }));
 
   const categories = categoriesRes.data ?? [];
+  const rawStock = resolvedParams.stock;
+  const initialStockFilter: StockFilter =
+    rawStock === "low" || rawStock === "out" ? rawStock : "all";
+  const initialCategoryFilter =
+    resolvedParams.category && categories.some((c) => c.slug === resolvedParams.category)
+      ? resolvedParams.category
+      : "all";
 
   return (
-    <div className="max-w-6xl mx-auto">
+    <div className="max-w-[1360px] mx-auto">
       <InventoryTable
         initialProducts={adminProducts}
         categories={categories}
+        initialStockFilter={initialStockFilter}
+        initialCategoryFilter={initialCategoryFilter}
       />
     </div>
   );

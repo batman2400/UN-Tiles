@@ -2,8 +2,15 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { OrdersTable, type AdminOrder } from "./OrdersTable";
 
-export default async function AdminOrdersPage() {
+const VALID_STATUSES = new Set(["Pending", "Processing", "Shipped", "Delivered", "Cancelled"]);
+
+export default async function AdminOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
   const supabase = await createClient();
+  const resolvedParams = await searchParams;
 
   const {
     data: { user },
@@ -54,12 +61,20 @@ export default async function AdminOrdersPage() {
     payment_status: row.payment_status ?? null,
     payment_details: row.payment_details ?? null,
     date: row.date,
-    profiles: Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
+    profiles: Array.isArray(row.profiles) ? row.profiles[0] : row.profiles,
   }));
 
+  const initialStatusFilter =
+    resolvedParams.status && VALID_STATUSES.has(resolvedParams.status)
+      ? resolvedParams.status
+      : "All";
+
   return (
-    <div className="max-w-6xl mx-auto">
-      <OrdersTable initialOrders={adminOrders} />
+    <div className="max-w-[1360px] mx-auto">
+      <OrdersTable
+        initialOrders={adminOrders}
+        initialStatusFilter={initialStatusFilter}
+      />
     </div>
   );
 }

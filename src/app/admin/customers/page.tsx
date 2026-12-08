@@ -19,7 +19,6 @@ export default async function AdminCustomersPage() {
       .from("profiles")
       .select("id, first_name, last_name, email, phone, role, created_at")
       .order("created_at", { ascending: false }),
-    // Only the `user_id` column — used purely to derive a per-customer order count.
     supabase.from("orders").select("user_id"),
   ]);
 
@@ -107,7 +106,7 @@ export default async function AdminCustomersPage() {
   }));
 
   return (
-    <div className="max-w-6xl mx-auto">
+    <div className="max-w-[1360px] mx-auto">
       <CustomersTable initialCustomers={customers} />
     </div>
   );
