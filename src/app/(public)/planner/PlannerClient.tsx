@@ -14,6 +14,7 @@ import {
   planRoom,
   productHasParsableSize,
   roomFromInput,
+  type CurveSide,
   type LengthUnit,
   type NotchCorner,
   type Pattern,
@@ -81,12 +82,15 @@ export function PlannerClient({
   const [notchWidth, setNotchWidth] = useState(4);
   const [notchHeight, setNotchHeight] = useState(4);
   const [notchCorner, setNotchCorner] = useState<NotchCorner>("NW");
+  const [curveDepth, setCurveDepth] = useState(3);
+  const [curveSide, setCurveSide] = useState<CurveSide>("N");
   const [groutMm, setGroutMm] = useState(2);
   const [pattern, setPattern] = useState<Pattern>("straight");
   const [rotate, setRotate] = useState(false);
   const [offsetXMm, setOffsetXMm] = useState(0);
   const [offsetYMm, setOffsetYMm] = useState(0);
   const [breakageBuffer, setBreakageBuffer] = useState(0.05);
+  const bufferTouchedRef = useRef(false);
   const [justAdded, setJustAdded] = useState(false);
   const [cartNotice, setCartNotice] = useState<string | null>(null);
   const [optimizeFeedback, setOptimizeFeedback] = useState<string | null>(null);
@@ -129,6 +133,8 @@ export function PlannerClient({
       notchWidth: Number.isFinite(notchWidth) ? notchWidth : 0,
       notchHeight: Number.isFinite(notchHeight) ? notchHeight : 0,
       notchCorner,
+      curveDepth: Number.isFinite(curveDepth) ? curveDepth : 0,
+      curveSide,
       groutMm: safeGroutMm,
       pattern,
       rotate: canRotate && rotate,
@@ -146,6 +152,8 @@ export function PlannerClient({
     notchWidth,
     notchHeight,
     notchCorner,
+    curveDepth,
+    curveSide,
     safeGroutMm,
     pattern,
     rotate,
@@ -189,12 +197,25 @@ export function PlannerClient({
     window.history.replaceState(null, "", `/planner?${params.toString()}`);
   }, []);
 
+  const handleShape = useCallback((next: RoomShape) => {
+    setShape(next);
+    if (!bufferTouchedRef.current) {
+      setBreakageBuffer(next === "curved" ? 0.15 : 0.05);
+    }
+  }, []);
+
+  const handleBuffer = useCallback((next: number) => {
+    bufferTouchedRef.current = true;
+    setBreakageBuffer(next);
+  }, []);
+
   const handleUnit = useCallback(
     (next: LengthUnit) => {
       setRoomWidth((w) => convertLength(w, unit, next));
       setRoomHeight((h) => convertLength(h, unit, next));
       setNotchWidth((w) => convertLength(w, unit, next));
       setNotchHeight((h) => convertLength(h, unit, next));
+      setCurveDepth((d) => convertLength(d, unit, next));
       setUnit(next);
     },
     [unit]
@@ -203,6 +224,9 @@ export function PlannerClient({
   const handleApplyPreset = useCallback(
     (presetWidthFt: number, presetHeightFt: number) => {
       setShape("rectangle");
+      if (!bufferTouchedRef.current) {
+        setBreakageBuffer(0.05);
+      }
       setRoomWidth(unit === "ft" ? presetWidthFt : roundTo(presetWidthFt * 0.3048, 2));
       setRoomHeight(unit === "ft" ? presetHeightFt : roundTo(presetHeightFt * 0.3048, 2));
       setCartNotice(null);
@@ -304,6 +328,10 @@ export function PlannerClient({
     plannerInput?.notchHeight,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     plannerInput?.notchCorner,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    plannerInput?.curveDepth,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    plannerInput?.curveSide,
   ]);
 
   const bestFitBaseCandidates = useMemo(() => {
@@ -380,7 +408,7 @@ export function PlannerClient({
             Plan the room. Cut the waste.
           </h1>
           <p className="text-white/80 text-xs sm:text-sm max-w-2xl">
-            Lay a catalog tile over a rectangle or L-shaped room, see full tiles versus cuts, and add the exact square footage to your cart.
+            Lay a catalog tile over a rectangle, L-shaped, or curved room, see full tiles versus cuts, and add the exact square footage to your cart.
           </p>
         </div>
       </section>
@@ -412,6 +440,8 @@ export function PlannerClient({
                   notchWidth={notchWidth}
                   notchHeight={notchHeight}
                   notchCorner={notchCorner}
+                  curveDepth={curveDepth}
+                  curveSide={curveSide}
                   groutMm={groutMm}
                   pattern={pattern}
                   rotate={canRotate && rotate}
@@ -421,19 +451,21 @@ export function PlannerClient({
                   pitchXMm={result?.pitchXMm ?? activePitchX}
                   pitchYMm={result?.pitchYMm ?? activePitchY}
                   breakageBuffer={breakageBuffer}
-                  onShape={setShape}
+                  onShape={handleShape}
                   onUnit={handleUnit}
                   onRoomWidth={setRoomWidth}
                   onRoomHeight={setRoomHeight}
                   onNotchWidth={setNotchWidth}
                   onNotchHeight={setNotchHeight}
                   onNotchCorner={setNotchCorner}
+                  onCurveDepth={setCurveDepth}
+                  onCurveSide={setCurveSide}
                   onGrout={setGroutMm}
                   onPattern={setPattern}
                   onRotate={setRotate}
                   onOffsetX={setOffsetXMm}
                   onOffsetY={setOffsetYMm}
-                  onBuffer={setBreakageBuffer}
+                  onBuffer={handleBuffer}
                   onMinimizeWaste={handleMinimizeWaste}
                   onApplyPreset={handleApplyPreset}
                   canMinimize={Boolean(result)}
@@ -455,7 +487,12 @@ export function PlannerClient({
                     <span className="font-semibold text-zinc-900">
                       {result.physicalTiles} physical tiles
                     </span>{" "}
-                    ({result.fullCount} full + {result.cutCount} cut) &middot;{" "}
+                    {result.cutCount === 0
+                      ? `(${result.fullCount} full)`
+                      : result.packedCutTiles < result.cutCount
+                        ? `(${result.fullCount} full + ${result.cutCount} cut pieces from ${result.packedCutTiles} ${result.packedCutTiles === 1 ? "tile" : "tiles"})`
+                        : `(${result.fullCount} full + ${result.cutCount} cut)`}{" "}
+                    &middot;{" "}
                     <span className="font-semibold text-amber-800">
                       {Math.round(result.wastePct * 1000) / 10}% cut waste
                     </span>

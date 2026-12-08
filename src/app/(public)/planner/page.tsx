@@ -11,7 +11,7 @@ export const revalidate = 86400; // Cache planner statically for 24 hours
 export const metadata: Metadata = buildPageMetadata({
   title: "Smart Tile Planner — Room & Cut Calculator",
   description:
-    "Plan a rectangle or L-shaped room, preview tile cuts and waste, and add the recommended square footage to your cart. Free online tile calculator in Sri Lanka by UN Tiles.",
+    "Plan a rectangle, L-shaped, or curved room, preview tile cuts and waste, and add the recommended square footage to your cart. Free online tile calculator in Sri Lanka by UN Tiles.",
   path: "/planner",
   keywords: [
     "tile calculator sri lanka",
@@ -30,7 +30,7 @@ const howToSteps = [
   },
   {
     name: "Enter room dimensions",
-    text: "Input the length and width of your room. Supports rectangle and L-shaped layouts.",
+    text: "Input the length and width of your room. Supports rectangle, L-shaped, and curved-wall layouts.",
   },
   {
     name: "Preview the layout",

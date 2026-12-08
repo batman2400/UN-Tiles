@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
-import type { LengthUnit, NotchCorner, Pattern, RoomShape } from "@/lib/tile-planner";
+import type { CurveSide, LengthUnit, NotchCorner, Pattern, RoomShape } from "@/lib/tile-planner";
 import { polygonToPath, roomPolygon } from "@/lib/tile-planner";
 
 const FIELD =
@@ -24,7 +24,7 @@ function Segmented<T extends string>({
   onChange: (id: T) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
+    <div className={`grid ${options.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-1 rounded-xl bg-gray-100 p-1`}>
       {options.map((opt) => {
         const active = opt.id === value;
         return (
@@ -97,6 +97,8 @@ function RoomSilhouette({
   notchWidth,
   notchHeight,
   notchCorner,
+  curveDepth,
+  curveSide,
 }: {
   shape: RoomShape;
   width: number;
@@ -104,10 +106,12 @@ function RoomSilhouette({
   notchWidth: number;
   notchHeight: number;
   notchCorner: NotchCorner;
+  curveDepth: number;
+  curveSide: CurveSide;
 }) {
-  const validDims = Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0;
-  const w = validDims ? width : 10;
-  const h = validDims ? height : 12;
+  const validBase = Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0;
+  const w = validBase ? width : 10;
+  const h = validBase ? height : 12;
   const nW =
     shape === "l-shape" && Number.isFinite(notchWidth) && notchWidth > 0
       ? Math.min(notchWidth, w * 0.95)
@@ -116,10 +120,24 @@ function RoomSilhouette({
     shape === "l-shape" && Number.isFinite(notchHeight) && notchHeight > 0
       ? Math.min(notchHeight, h * 0.95)
       : 0.1;
+
+  const span = curveSide === "N" || curveSide === "S" ? w : h;
+  const depthLimit = curveSide === "N" || curveSide === "S" ? h : w;
+  const maxCurve = Math.min(span / 2, depthLimit);
+  const validCurve =
+    shape !== "curved" ||
+    (Number.isFinite(curveDepth) && curveDepth > 0 && curveDepth <= maxCurve + 0.01);
+  const validDims = validBase && validCurve;
+  const safeDepth =
+    shape === "curved" && Number.isFinite(curveDepth) && curveDepth > 0
+      ? Math.min(curveDepth, maxCurve)
+      : Math.min(0.1, maxCurve);
+
   const room = {
     width: w,
     height: h,
     notch: shape === "l-shape" ? { width: nW, height: nH, corner: notchCorner } : null,
+    curve: shape === "curved" ? { side: curveSide, depth: safeDepth } : null,
   };
   const d = polygonToPath(roomPolygon(room));
   const pad = Math.max(w, h) * 0.08;
@@ -142,6 +160,13 @@ const CORNERS: { id: NotchCorner; label: string }[] = [
   { id: "SE", label: "SE" },
 ];
 
+const CURVE_SIDES: { id: CurveSide; label: string }[] = [
+  { id: "N", label: "Top" },
+  { id: "S", label: "Bottom" },
+  { id: "W", label: "Left" },
+  { id: "E", label: "Right" },
+];
+
 export function RoomInputs({
   shape,
   unit,
@@ -150,6 +175,8 @@ export function RoomInputs({
   notchWidth,
   notchHeight,
   notchCorner,
+  curveDepth,
+  curveSide,
   groutMm,
   pattern,
   rotate,
@@ -166,6 +193,8 @@ export function RoomInputs({
   onNotchWidth,
   onNotchHeight,
   onNotchCorner,
+  onCurveDepth,
+  onCurveSide,
   onGrout,
   onPattern,
   onRotate,
@@ -183,6 +212,8 @@ export function RoomInputs({
   notchWidth: number;
   notchHeight: number;
   notchCorner: NotchCorner;
+  curveDepth: number;
+  curveSide: CurveSide;
   groutMm: number;
   pattern: Pattern;
   rotate: boolean;
@@ -199,6 +230,8 @@ export function RoomInputs({
   onNotchWidth: (n: number) => void;
   onNotchHeight: (n: number) => void;
   onNotchCorner: (c: NotchCorner) => void;
+  onCurveDepth: (n: number) => void;
+  onCurveSide: (s: CurveSide) => void;
   onGrout: (n: number) => void;
   onPattern: (p: Pattern) => void;
   onRotate: (v: boolean) => void;
@@ -215,6 +248,14 @@ export function RoomInputs({
   const maxX = Math.max(0, Math.round(safePitchX) - 1);
   const maxY = Math.max(0, Math.round(safePitchY) - 1);
 
+  const curveSpan = curveSide === "N" || curveSide === "S" ? roomWidth : roomHeight;
+  const curveDepthLimit = curveSide === "N" || curveSide === "S" ? roomHeight : roomWidth;
+  const maxCurveDepthRaw =
+    Number.isFinite(curveSpan) && Number.isFinite(curveDepthLimit)
+      ? Math.min(curveSpan / 2, curveDepthLimit)
+      : 0;
+  const maxCurveDepthLabel = Math.max(0, Math.round(maxCurveDepthRaw * 100) / 100);
+
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   return (
@@ -228,6 +269,7 @@ export function RoomInputs({
           options={[
             { id: "rectangle", label: "Rectangle" },
             { id: "l-shape", label: "L-shape" },
+            { id: "curved", label: "Curved" },
           ]}
         />
         <Segmented
@@ -314,6 +356,47 @@ export function RoomInputs({
           </>
         )}
 
+        {shape === "curved" && (
+          <>
+            <div>
+              <NumberField
+                id="curve-depth"
+                label="Curve depth"
+                value={curveDepth}
+                suffix={unitLabel}
+                onChange={onCurveDepth}
+              />
+              {maxCurveDepthLabel > 0 && (
+                <p className="text-[11px] text-gray-500 mt-1">
+                  Up to {maxCurveDepthLabel} {unitLabel} (semicircle)
+                </p>
+              )}
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-1.5">
+                Curved wall
+              </p>
+              <div className="grid grid-cols-4 gap-1">
+                {CURVE_SIDES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-pressed={curveSide === s.id}
+                    onClick={() => onCurveSide(s.id)}
+                    className={`min-h-9 text-[11px] font-bold rounded-lg border transition-colors ${
+                      curveSide === s.id
+                        ? "bg-zinc-900 text-white border-zinc-900"
+                        : "bg-white text-gray-600 border-gray-200 hover:border-amber-700/40"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
         <div className="rounded-xl border border-gray-100 bg-gray-50/80 p-2">
           <RoomSilhouette
             shape={shape}
@@ -322,6 +405,8 @@ export function RoomInputs({
             notchWidth={notchWidth}
             notchHeight={notchHeight}
             notchCorner={notchCorner}
+            curveDepth={curveDepth}
+            curveSide={curveSide}
           />
         </div>
       </section>
@@ -349,7 +434,7 @@ export function RoomInputs({
           <input
             type="range"
             min={0}
-            max={10}
+            max={20}
             step={1}
             value={Math.round(breakageBuffer * 100)}
             onChange={(e) => onBuffer(Number(e.target.value) / 100)}
@@ -357,7 +442,9 @@ export function RoomInputs({
           />
         </label>
         <p className="text-[11px] text-gray-500 leading-relaxed">
-          Add extra tiles for any on-site breakage. Cut waste is already included.
+          {shape === "curved"
+            ? "Curved cuts have higher breakage — 10–15% spare tiles are recommended. Cut waste is already included."
+            : "Add extra tiles for any on-site breakage. Cut waste is already included."}
         </p>
       </section>
 

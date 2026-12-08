@@ -1,7 +1,14 @@
 export type LengthUnit = "ft" | "m";
-export type RoomShape = "rectangle" | "l-shape";
+export type RoomShape = "rectangle" | "l-shape" | "curved";
 export type Pattern = "straight" | "brick";
 export type NotchCorner = "NW" | "NE" | "SW" | "SE";
+export type CurveSide = "N" | "S" | "E" | "W";
+
+export type RoomCurve = {
+  side: CurveSide;
+  /** Depth (sagitta) of the circular arc in mm: 0 < depth <= min(span/2, otherDim). */
+  depth: number;
+};
 
 export type Rect = {
   x: number;
@@ -19,6 +26,7 @@ export type RoomMm = {
   width: number;
   height: number;
   notch: { width: number; height: number; corner: NotchCorner } | null;
+  curve: RoomCurve | null;
 };
 
 export type PlacedTile = {
@@ -57,6 +65,8 @@ export type PlannerInput = {
   notchWidth: number;
   notchHeight: number;
   notchCorner: NotchCorner;
+  curveDepth?: number;
+  curveSide?: CurveSide;
   groutMm: number;
   pattern: Pattern;
   rotate: boolean;

@@ -4,6 +4,8 @@ import { packCuts } from "./packCuts";
 import { tileAreaSqft } from "./units";
 import type { LayoutParams, PlannerResult, RoomMm } from "./types";
 
+export const MAX_BREAKAGE_BUFFER = 0.2;
+
 export function computeFromMm(
   room: RoomMm,
   tileWidthMm: number,
@@ -42,7 +44,7 @@ export function computeFromMm(
       ? Math.max(0, (purchasedTileAreaMm2 - usedTileAreaMm2) / purchasedTileAreaMm2)
       : 0;
   const areaSqft = tileAreaSqft(tileWidthMm, tileHeightMm);
-  const buffer = Math.min(0.1, Math.max(0, safeBufferInput));
+  const buffer = Math.min(MAX_BREAKAGE_BUFFER, Math.max(0, safeBufferInput));
   const recommendedSqft =
     physicalTiles > 0 ? Math.ceil(physicalTiles * areaSqft * (1 + buffer)) : 0;
   const pitchXMm = tileWidthMm + safeGrout;

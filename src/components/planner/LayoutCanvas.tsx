@@ -34,6 +34,8 @@ export function LayoutCanvas({
   const labelSize = Math.max(maxDim * 0.032, 14);
   const topExtra = widthLabel ? labelSize * 1.9 : 0;
   const leftExtra = heightLabel ? labelSize * 1.9 : 0;
+  const vbW = room.width + pad * 2 + leftExtra;
+  const vbH = room.height + pad * 2 + topExtra;
   const clipId = `room-clip-${uid}`;
   const hatchId = `cut-hatch-${uid}`;
   const pairSet = new Set(pairedCutIds.flat());
@@ -79,9 +81,19 @@ export function LayoutCanvas({
 
       <div className="overflow-auto bg-[#f7f5f2] max-h-[min(62vh,540px)]">
         <svg
-          viewBox={`${-(pad + leftExtra)} ${-(pad + topExtra)} ${room.width + pad * 2 + leftExtra} ${room.height + pad * 2 + topExtra}`}
-          style={{ width: `${zoom * 100}%` }}
-          className="h-auto block bg-[#f7f5f2] transition-[width] duration-200"
+          viewBox={`${-(pad + leftExtra)} ${-(pad + topExtra)} ${vbW} ${vbH}`}
+          preserveAspectRatio="xMidYMid meet"
+          style={
+            zoom === 1
+              ? {
+                  width: "100%",
+                  height: "auto",
+                  maxHeight: "min(62vh, 540px)",
+                  aspectRatio: `${vbW} / ${vbH}`,
+                }
+              : { width: `${zoom * 100}%`, height: "auto" }
+          }
+          className="block bg-[#f7f5f2] mx-auto"
           role="img"
           aria-label="Tile layout preview"
         >
@@ -192,6 +204,45 @@ export function LayoutCanvas({
               Notch {formatUnit(room.notch.width)} × {formatUnit(room.notch.height)}
             </text>
           )}
+
+          {room.curve && (() => {
+            const { side, depth } = room.curve;
+            const x1 = side === "W" ? depth : side === "E" ? room.width - depth : 0;
+            const y1 = side === "N" ? depth : side === "S" ? room.height - depth : 0;
+            const x2 = side === "W" ? depth : side === "E" ? room.width - depth : room.width;
+            const y2 = side === "N" ? depth : side === "S" ? room.height - depth : room.height;
+            const labelX =
+              side === "W" ? depth * 0.55 : side === "E" ? room.width - depth * 0.55 : room.width / 2;
+            const labelY =
+              side === "N" ? depth * 0.55 : side === "S" ? room.height - depth * 0.55 : room.height / 2;
+            const dash = Math.max(4, maxDim * 0.012);
+            return (
+              <g>
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="#78716c"
+                  strokeOpacity="0.4"
+                  strokeWidth={Math.max(1.5, pad * 0.08)}
+                  strokeDasharray={`${dash} ${dash}`}
+                />
+                <text
+                  x={labelX}
+                  y={labelY}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fill="#78716c"
+                  fontSize={Math.max(labelSize * 0.72, 11)}
+                  fontWeight="600"
+                  fontFamily="var(--font-sans), sans-serif"
+                >
+                  Curve {formatUnit(depth)}
+                </text>
+              </g>
+            );
+          })()}
         </svg>
       </div>
 

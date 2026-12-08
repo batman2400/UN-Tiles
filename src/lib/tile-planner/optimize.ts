@@ -4,7 +4,12 @@ import type { Pattern, PlannerResult, RoomMm } from "./types";
 const OFFSET_STEPS = 8;
 const MAX_OPTIMIZE_TILES = 20_000;
 
-function candidateOffsets(pitch: number, roomSpan: number, notchSpan?: number): number[] {
+function candidateOffsets(
+  pitch: number,
+  roomSpan: number,
+  notchSpan?: number,
+  extraSpans?: number[]
+): number[] {
   if (pitch <= 1) return [0];
   const values = new Set<number>([0]);
 
@@ -13,7 +18,7 @@ function candidateOffsets(pitch: number, roomSpan: number, notchSpan?: number): 
     values.add(v);
   }
 
-  // Analytical optima: flush far wall, centered balance, and notch wall alignments
+  // Analytical optima: flush far wall, centered balance, and notch/curve alignments
   const rem = ((roomSpan % pitch) + pitch) % pitch;
   values.add(Math.round(rem));
   values.add(Math.round(rem / 2));
@@ -21,6 +26,14 @@ function candidateOffsets(pitch: number, roomSpan: number, notchSpan?: number): 
   if (notchSpan && notchSpan > 0) {
     values.add(Math.round(((notchSpan % pitch) + pitch) % pitch));
     values.add(Math.round((((roomSpan - notchSpan) % pitch) + pitch) % pitch));
+  }
+
+  if (extraSpans) {
+    for (const s of extraSpans) {
+      if (Number.isFinite(s)) {
+        values.add(Math.round(((s % pitch) + pitch) % pitch));
+      }
+    }
   }
 
   return Array.from(values).filter((v) => v >= 0 && v < pitch);
@@ -55,8 +68,19 @@ export function minimizeWaste(params: MinimizeWasteParams): PlannerResult {
 
     const pitchX = tileW + grout;
     const pitchY = tileH + grout;
-    const xs = candidateOffsets(pitchX, params.room.width, params.room.notch?.width);
-    const ys = candidateOffsets(pitchY, params.room.height, params.room.notch?.height);
+    const curve = params.room.curve;
+    const extraX = curve
+      ? curve.side === "N" || curve.side === "S"
+        ? [params.room.width / 2, (params.room.width - tileW) / 2]
+        : [curve.depth, params.room.width - curve.depth]
+      : undefined;
+    const extraY = curve
+      ? curve.side === "W" || curve.side === "E"
+        ? [params.room.height / 2, (params.room.height - tileH) / 2]
+        : [curve.depth, params.room.height - curve.depth]
+      : undefined;
+    const xs = candidateOffsets(pitchX, params.room.width, params.room.notch?.width, extraX);
+    const ys = candidateOffsets(pitchY, params.room.height, params.room.notch?.height, extraY);
 
     for (const ox of xs) {
       for (const oy of ys) {

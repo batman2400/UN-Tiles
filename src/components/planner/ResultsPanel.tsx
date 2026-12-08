@@ -163,7 +163,10 @@ export function ResultsPanel({
 
       <p className="text-[11px] text-gray-500 leading-relaxed">
         Estimate only. Cut pairing reuses leftover strips from the same tile where they fit (with 2 mm blade kerf).
-        Pattern matching, site cuts, and breakage can change the quantity you actually need.
+        {result.room.curve
+          ? " Curved-edge cuts require individual tiles and are not paired from off-cuts."
+          : ""}
+        {" "}Pattern matching, site cuts, and breakage can change the quantity you actually need.
       </p>
     </div>
   );
