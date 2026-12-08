@@ -106,7 +106,7 @@ export async function POST(req: NextRequest) {
     // 3. Process & normalize image format (full frame for Vision)
     const processed = await processImageInput(fileBuffer, { purpose: "scene" });
 
-    // 4. Generate structured architectural brief with Gemini 2.5 Flash Vision (Key B)
+    // 4. Generate structured architectural brief with Gemini Vision (gemini-3.5-flash-lite, fallback gemini-3.8-flash; Key B)
     let scene: SceneBrief;
     try {
       scene = await analyzeScene(processed.buffer, processed.mimeType);

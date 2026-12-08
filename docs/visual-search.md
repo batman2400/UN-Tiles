@@ -26,8 +26,8 @@ Homepage CTA, plus nav and footer links next to Planner. Results reuse existing 
 1. Two public features, one hub, no login.
 2. Feature 1: image embed → pgvector k-NN. No Vision.
 3. Feature 2: Flash Vision brief → embed `idealTileQuery` text → same k-NN. `generateContent` never returns product IDs.
-4. Embedding model: `gemini-embedding-2`, `output_dimensionality: 768`, same for seed, image query, and text query. **v2 (19 Aug 2026):** Gemini Embedding 2 has no `taskType` param — put task prefixes in the prompt. Catalog rows are documents (`title: {name} | text: {finish/category}` + image). Matcher queries use `task: search result | query:` + image. Scene Advisor queries use `task: search result | query: {idealTileQuery}`. Stored `model` value is `gemini-embedding-2:v2` so incremental reindex rewrites v1 vectors.
-5. Vision model: `gemini-3.5-flash-lite` (structured JSON). Ultra-fast sub-second response times, high quota availability, image + text in, structured outputs supported. Fallback order: `gemini-flash-lite-latest`, then `gemini-3.6-flash`. Do not use image-generation models (`*-flash-image`). Do not set `thinkingBudget: 0` as modern Gemini 3.x models reject it with HTTP 400.
+4. Embedding model: `gemini-embedding-2`, `output_dimensionality: 768`, same for seed, image query, and text query. **v2 (19 Aug 2026):** Gemini Embedding 2 has no `taskType` param — put task prefixes in the prompt. Catalog rows are documents (`title: {name} | text: {finish/category}` + image). Matcher queries use `task: search result | query:` + image. Scene Advisor queries use `task: search result | query: {idealTileQuery}`. Stored `model` value is `gemini-embedding-2:v3` so incremental reindex rewrites v1 vectors.
+5. Vision model: `gemini-3.5-flash-lite` (structured JSON). Ultra-fast sub-second response times, high quota availability, image + text in, structured outputs supported. Fallback: `gemini-3.8-flash`. Do not use image-generation models (`*-flash-image`). Do not set `thinkingBudget: 0` as modern Gemini 3.x models reject it with HTTP 400.
 6. Two keys from two legitimate Google AI Studio projects (e.g. two group members), not throwaway accounts:
    - `GEMINI_EMBED_API_KEY` (project A) — all embeddings, including catalog seed
    - `GEMINI_VISION_API_KEY` (project B) — scene `generateContent` only
@@ -60,7 +60,7 @@ flowchart TB
   f1[Feature 1 Tile Matcher]
   f2[Feature 2 Scene Advisor]
   embed[gemini-embedding-2 key A]
-  gen[gemini-2.5-flash Vision key B]
+  gen[gemini-3.5-flash-lite Vision key B]
   db[Supabase pgvector 768-d]
 
   hub --> f1
@@ -86,7 +86,7 @@ No generative call on this path.
 
 Input: kitchen, bathroom, living room, or other space.
 
-1. `generateContent` with `gemini-2.5-flash` (key B) → JSON:
+1. `generateContent` with `gemini-3.5-flash-lite` (fallback `gemini-3.8-flash`, key B) → JSON:
    - `roomType`
    - `lighting`
    - `palette` (hex)
@@ -119,7 +119,7 @@ Feature 1 never touches key B. If Vision is rate-limited, Matcher still works.
 
 Seed and query must use the same checkpoint. CLIP-seeded rows + Gemini query vectors produce random ranking.
 
-- About 38 catalog images, once. Re-run `npm run reindex:visuals` after an embedding-version bump (`gemini-embedding-2:v2`).
+- About 38 catalog images, once. Re-run `npm run reindex:visuals` after an embedding-version bump (`gemini-embedding-2:v3`).
 - Re-embed when a product `image` URL changes **or** `model` is not the current `EMBEDDING_VERSION`.
 - Admin reindex: **one product per request** with a 1–2s gap (Vercel timeout + free-tier RPM).
 - Do not embed all 38 tiles in a single serverless invocation.
@@ -165,7 +165,7 @@ Migrations: `migrations/020_visual_search.sql`, `migrations/021_visual_search_co
 - Table `product_embeddings`:
   - `product_id text` PK → `products.id` ON DELETE CASCADE
   - `embedding vector(768) NOT NULL`
-  - `model text NOT NULL` (store `gemini-embedding-2:v2`)
+  - `model text NOT NULL` (store `gemini-embedding-2:v3`)
   - `image_url text NOT NULL`
   - `color_histogram real[]` (optional; migration `021`. Matcher also computes HSV from catalog JPEGs if the column is absent.)
   - `updated_at timestamptz`
@@ -214,7 +214,7 @@ Reviewed against this spec. **Approved to implement with the corrections below.*
 | Non-blocking `indexProduct()` in admin actions | **Unreliable on Vercel.** Use `after()` / `waitUntil` or await with timeout. |
 | Match/scene `maxDuration = 30` | Keep. Add IP rate limit. |
 | Hub UI + nav/footer/homepage CTA | Keep. Match existing light luxury storefront; do not invent a dark-mode system. Wrap `ProductCard` for similarity badges rather than overloading cart logic. |
-| `gemini-2.5-flash` | **Keep.** Available now. Fallbacks documented above. |
+| `gemini-2.5-flash` | **Superseded.** Replaced by `gemini-3.5-flash-lite` with `gemini-3.8-flash` fallback. |
 
 ---
 
