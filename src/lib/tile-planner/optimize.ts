@@ -68,19 +68,23 @@ export function minimizeWaste(params: MinimizeWasteParams): PlannerResult {
 
     const pitchX = tileW + grout;
     const pitchY = tileH + grout;
-    const curve = params.room.curve;
-    const hasHorizCurve = curve ? curve.sides.some((s) => s === "N" || s === "S") : false;
-    const hasVertCurve = curve ? curve.sides.some((s) => s === "W" || s === "E") : false;
-    const extraX = curve
+    const depths = params.room.curve?.depths;
+    const extraX = depths
       ? [
-          ...(hasHorizCurve ? [params.room.width / 2, (params.room.width - tileW) / 2] : []),
-          ...(hasVertCurve ? [curve.depth, params.room.width - curve.depth] : []),
+          ...(depths.N !== undefined || depths.S !== undefined
+            ? [params.room.width / 2, (params.room.width - tileW) / 2]
+            : []),
+          ...(depths.W !== undefined ? [depths.W] : []),
+          ...(depths.E !== undefined ? [params.room.width - depths.E] : []),
         ]
       : undefined;
-    const extraY = curve
+    const extraY = depths
       ? [
-          ...(hasVertCurve ? [params.room.height / 2, (params.room.height - tileH) / 2] : []),
-          ...(hasHorizCurve ? [curve.depth, params.room.height - curve.depth] : []),
+          ...(depths.W !== undefined || depths.E !== undefined
+            ? [params.room.height / 2, (params.room.height - tileH) / 2]
+            : []),
+          ...(depths.N !== undefined ? [depths.N] : []),
+          ...(depths.S !== undefined ? [params.room.height - depths.S] : []),
         ]
       : undefined;
     const xs = candidateOffsets(pitchX, params.room.width, params.room.notch?.width, extraX);

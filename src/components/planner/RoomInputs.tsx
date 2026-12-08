@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
-import type { CurveSide, LengthUnit, NotchCorner, Pattern, RoomShape } from "@/lib/tile-planner";
-import { maxCurveDepth, polygonToPath, roomPolygon } from "@/lib/tile-planner";
+import type { CurveDepths, CurveSide, LengthUnit, NotchCorner, Pattern, RoomShape } from "@/lib/tile-planner";
+import { maxSideCurveDepth, polygonToPath, roomPolygon } from "@/lib/tile-planner";
 
 const FIELD =
   "w-full min-h-11 px-3 py-2 bg-white text-sm text-zinc-900 rounded-xl outline-none border border-gray-200 focus:border-accent focus:ring-1 focus:ring-accent/20";
@@ -97,8 +97,8 @@ function RoomSilhouette({
   notchWidth,
   notchHeight,
   notchCorner,
-  curveDepth,
   curveSides,
+  curveDepths,
 }: {
   shape: RoomShape;
   width: number;
@@ -106,8 +106,8 @@ function RoomSilhouette({
   notchWidth: number;
   notchHeight: number;
   notchCorner: NotchCorner;
-  curveDepth: number;
   curveSides: CurveSide[];
+  curveDepths: Record<CurveSide, number>;
 }) {
   const validBase = Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0;
   const w = validBase ? width : 10;
@@ -122,21 +122,34 @@ function RoomSilhouette({
       : 0.1;
 
   const activeSides: CurveSide[] = curveSides.length > 0 ? curveSides : ["N"];
-  const maxCurve = maxCurveDepth(w, h, activeSides);
-  const validCurve =
-    shape !== "curved" ||
-    (Number.isFinite(curveDepth) && curveDepth > 0 && curveDepth <= maxCurve + 0.01);
+  const rawActiveDepths: CurveDepths = {};
+  for (const s of activeSides) {
+    rawActiveDepths[s] = curveDepths[s];
+  }
+
+  let validCurve = true;
+  const previewDepths: CurveDepths = {};
+  if (shape === "curved") {
+    for (const s of activeSides) {
+      const val = curveDepths[s];
+      const maxForSide = maxSideCurveDepth(w, h, s, rawActiveDepths);
+      if (!Number.isFinite(val) || val <= 0 || val > maxForSide + 0.01) {
+        validCurve = false;
+      }
+      const previewLim = maxSideCurveDepth(w, h, s, previewDepths);
+      if (previewLim > 0) {
+        previewDepths[s] =
+          Number.isFinite(val) && val > 0 ? Math.min(val, previewLim) : Math.min(0.1, previewLim);
+      }
+    }
+  }
   const validDims = validBase && validCurve;
-  const safeDepth =
-    shape === "curved" && Number.isFinite(curveDepth) && curveDepth > 0
-      ? Math.min(curveDepth, maxCurve)
-      : Math.min(0.1, maxCurve);
 
   const room = {
     width: w,
     height: h,
     notch: shape === "l-shape" ? { width: nW, height: nH, corner: notchCorner } : null,
-    curve: shape === "curved" ? { sides: activeSides, depth: safeDepth } : null,
+    curve: shape === "curved" ? { depths: previewDepths } : null,
   };
   const d = polygonToPath(roomPolygon(room));
   const pad = Math.max(w, h) * 0.08;
@@ -174,8 +187,8 @@ export function RoomInputs({
   notchWidth,
   notchHeight,
   notchCorner,
-  curveDepth,
   curveSides,
+  curveDepths,
   groutMm,
   pattern,
   rotate,
@@ -211,8 +224,8 @@ export function RoomInputs({
   notchWidth: number;
   notchHeight: number;
   notchCorner: NotchCorner;
-  curveDepth: number;
   curveSides: CurveSide[];
+  curveDepths: Record<CurveSide, number>;
   groutMm: number;
   pattern: Pattern;
   rotate: boolean;
@@ -229,7 +242,7 @@ export function RoomInputs({
   onNotchWidth: (n: number) => void;
   onNotchHeight: (n: number) => void;
   onNotchCorner: (c: NotchCorner) => void;
-  onCurveDepth: (n: number) => void;
+  onCurveDepth: (side: CurveSide, n: number) => void;
   onToggleCurveSide: (s: CurveSide) => void;
   onGrout: (n: number) => void;
   onPattern: (p: Pattern) => void;
@@ -248,18 +261,11 @@ export function RoomInputs({
   const maxY = Math.max(0, Math.round(safePitchY) - 1);
 
   const activeCurveSides: CurveSide[] = curveSides.length > 0 ? curveSides : ["N"];
-  const maxCurveDepthRaw = maxCurveDepth(roomWidth, roomHeight, activeCurveSides);
-  const maxCurveDepthLabel = Math.max(0, Math.round(maxCurveDepthRaw * 100) / 100);
-  const isOppositePair =
-    activeCurveSides.length === 2 &&
-    ((activeCurveSides.includes("N") && activeCurveSides.includes("S")) ||
-      (activeCurveSides.includes("E") && activeCurveSides.includes("W")));
-  const curveHelperSuffix =
-    activeCurveSides.length === 1
-      ? " (semicircle)"
-      : isOppositePair
-        ? " (capsule / circle)"
-        : "";
+  const activeDepthMap: CurveDepths = {};
+  for (const s of activeCurveSides) {
+    activeDepthMap[s] = curveDepths[s];
+  }
+  const orderedActiveCurveOptions = CURVE_SIDES.filter((s) => activeCurveSides.includes(s.id));
 
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -364,21 +370,6 @@ export function RoomInputs({
         {shape === "curved" && (
           <>
             <div>
-              <NumberField
-                id="curve-depth"
-                label="Curve depth"
-                value={curveDepth}
-                suffix={unitLabel}
-                onChange={onCurveDepth}
-              />
-              {maxCurveDepthLabel > 0 && (
-                <p className="text-[11px] text-gray-500 mt-1">
-                  Up to {maxCurveDepthLabel} {unitLabel}
-                  {curveHelperSuffix}
-                </p>
-              )}
-            </div>
-            <div>
               <div className="flex items-center justify-between mb-1.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
                   Curved walls
@@ -406,6 +397,29 @@ export function RoomInputs({
                 })}
               </div>
             </div>
+
+            <div className={`grid ${orderedActiveCurveOptions.length === 1 ? "grid-cols-1" : "grid-cols-2"} gap-3`}>
+              {orderedActiveCurveOptions.map((s) => {
+                const maxRaw = maxSideCurveDepth(roomWidth, roomHeight, s.id, activeDepthMap);
+                const maxLabel = Math.max(0, Math.round(maxRaw * 100) / 100);
+                return (
+                  <div key={s.id}>
+                    <NumberField
+                      id={`curve-depth-${s.id}`}
+                      label={`${s.label} curve`}
+                      value={curveDepths[s.id]}
+                      suffix={unitLabel}
+                      onChange={(n) => onCurveDepth(s.id, n)}
+                    />
+                    {maxLabel > 0 && (
+                      <p className="text-[11px] text-gray-500 mt-1">
+                        Max {maxLabel} {unitLabel}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </>
         )}
 
@@ -417,8 +431,8 @@ export function RoomInputs({
             notchWidth={notchWidth}
             notchHeight={notchHeight}
             notchCorner={notchCorner}
-            curveDepth={curveDepth}
             curveSides={activeCurveSides}
+            curveDepths={curveDepths}
           />
         </div>
       </section>

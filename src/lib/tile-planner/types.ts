@@ -4,10 +4,11 @@ export type Pattern = "straight" | "brick";
 export type NotchCorner = "NW" | "NE" | "SW" | "SE";
 export type CurveSide = "N" | "S" | "E" | "W";
 
+export type CurveDepths = Partial<Record<CurveSide, number>>;
+
 export type RoomCurve = {
-  sides: CurveSide[];
-  /** Shared depth (sagitta) of each curved wall in mm. */
-  depth: number;
+  /** Depth (sagitta) in mm for each active curved wall. */
+  depths: CurveDepths;
 };
 
 export type Rect = {
@@ -65,8 +66,7 @@ export type PlannerInput = {
   notchWidth: number;
   notchHeight: number;
   notchCorner: NotchCorner;
-  curveDepth?: number;
-  curveSides?: CurveSide[];
+  curveDepths?: CurveDepths;
   groutMm: number;
   pattern: Pattern;
   rotate: boolean;

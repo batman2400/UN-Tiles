@@ -205,18 +205,16 @@ export function LayoutCanvas({
             </text>
           )}
 
-          {room.curve && room.curve.sides.length > 0 && (() => {
-            const { sides, depth } = room.curve;
+          {room.curve && (() => {
+            const activeEntries = (["N", "S", "W", "E"] as const)
+              .map((side) => ({ side, depth: room.curve!.depths[side] ?? 0 }))
+              .filter((e) => e.depth > 0);
+            if (activeEntries.length === 0) return null;
             const dash = Math.max(4, maxDim * 0.012);
-            const primary = sides[0];
-            const labelX =
-              primary === "W" ? depth * 0.55 : primary === "E" ? room.width - depth * 0.55 : room.width / 2;
-            const labelY =
-              primary === "N" ? depth * 0.55 : primary === "S" ? room.height - depth * 0.55 : room.height / 2;
             return (
               <g>
                 <g clipPath={`url(#${clipId})`}>
-                  {sides.map((side) => {
+                  {activeEntries.map(({ side, depth }) => {
                     const x1 = side === "W" ? depth : side === "E" ? room.width - depth : 0;
                     const y1 = side === "N" ? depth : side === "S" ? room.height - depth : 0;
                     const x2 = side === "W" ? depth : side === "E" ? room.width - depth : room.width;
@@ -236,18 +234,35 @@ export function LayoutCanvas({
                     );
                   })}
                 </g>
-                <text
-                  x={labelX}
-                  y={labelY}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill="#78716c"
-                  fontSize={Math.max(labelSize * 0.72, 11)}
-                  fontWeight="600"
-                  fontFamily="var(--font-sans), sans-serif"
-                >
-                  Curve {formatUnit(depth)}
-                </text>
+                {activeEntries.map(({ side, depth }) => {
+                  const labelX =
+                    side === "W"
+                      ? depth * 0.52
+                      : side === "E"
+                        ? room.width - depth * 0.52
+                        : room.width / 2;
+                  const labelY =
+                    side === "N"
+                      ? depth * 0.52
+                      : side === "S"
+                        ? room.height - depth * 0.52
+                        : room.height / 2;
+                  return (
+                    <text
+                      key={side}
+                      x={labelX}
+                      y={labelY}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fill="#78716c"
+                      fontSize={Math.max(labelSize * 0.68, 11)}
+                      fontWeight="600"
+                      fontFamily="var(--font-sans), sans-serif"
+                    >
+                      {activeEntries.length === 1 ? `Curve ${formatUnit(depth)}` : formatUnit(depth)}
+                    </text>
+                  );
+                })}
               </g>
             );
           })()}

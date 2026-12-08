@@ -1,16 +1,16 @@
 import { computeFromMm } from "./compute";
-import { maxCurveDepth } from "./geometry";
 import { toMm } from "./units";
-import type { CurveSide, PlanOutput, PlannerInput, RoomMm } from "./types";
+import type { CurveDepths, CurveSide, PlanOutput, PlannerInput, RoomMm } from "./types";
 
 export { MAX_BREAKAGE_BUFFER } from "./compute";
 export { parseDimensions, productHasParsableSize } from "./parseDimensions";
 export { minimizeWaste } from "./optimize";
 export { findBestFitTiles } from "./bestFit";
 export { mm2ToSqft, tileAreaSqft, toMm } from "./units";
-export { maxCurveDepth, polygonToPath, roomPolygon } from "./geometry";
+export { maxSideCurveDepth, polygonToPath, roomPolygon } from "./geometry";
 export type { BestFitCandidate } from "./bestFit";
 export type {
+  CurveDepths,
   CurveSide,
   LengthUnit,
   NotchCorner,
@@ -38,36 +38,64 @@ function buildRoom(input: PlannerInput): { room: RoomMm } | { error: string } {
   }
 
   if (input.shape === "curved") {
-    const rawSides: CurveSide[] =
-      input.curveSides && input.curveSides.length > 0
-        ? Array.from(new Set(input.curveSides))
-        : ["N"];
-    const depth = toMm(input.curveDepth ?? 0, input.unit);
-    if (!Number.isFinite(depth) || depth < 1) {
-      return { error: "Enter a curve depth greater than zero." };
+    const sideNames: Record<CurveSide, string> = {
+      N: "Top",
+      S: "Bottom",
+      W: "Left",
+      E: "Right",
+    };
+    const rawDepths = input.curveDepths ?? {};
+    const activeSides = (["N", "S", "W", "E"] as CurveSide[]).filter(
+      (s) => rawDepths[s] !== undefined
+    );
+    if (activeSides.length === 0) {
+      return { error: "Select at least one curved wall." };
     }
-    const limit = maxCurveDepth(width, height, rawSides);
-    if (depth > limit + 0.5) {
-      const minHalfSpan = Math.min(
-        ...rawSides.map((s) => (s === "N" || s === "S" ? width : height) / 2)
-      );
-      if (depth > minHalfSpan + 0.5) {
-        return { error: "Curve depth cannot exceed half the curved wall's span (semicircle max)." };
+
+    const depthsMm: CurveDepths = {};
+    for (const side of activeSides) {
+      const d = toMm(rawDepths[side] ?? 0, input.unit);
+      if (!Number.isFinite(d) || d < 1) {
+        return { error: `Enter a curve depth greater than zero for the ${sideNames[side]} wall.` };
       }
-      if (
-        (rawSides.includes("N") && rawSides.includes("S") && depth > height / 2 + 0.5) ||
-        (rawSides.includes("E") && rawSides.includes("W") && depth > width / 2 + 0.5)
-      ) {
-        return { error: "Curve depth cannot exceed half the room size when opposite walls are curved." };
+      const span = side === "N" || side === "S" ? width : height;
+      const depthLimit = side === "N" || side === "S" ? height : width;
+      if (d > span / 2 + 0.5) {
+        return {
+          error: `${sideNames[side]} curve depth cannot exceed half its wall span (semicircle max).`,
+        };
       }
-      return { error: "Curve depth cannot exceed the overall room size." };
+      if (d > depthLimit + 0.5) {
+        return {
+          error: `${sideNames[side]} curve depth cannot exceed the overall room size.`,
+        };
+      }
+      depthsMm[side] = Math.min(d, span / 2, depthLimit);
     }
+
+    if (depthsMm.N !== undefined && depthsMm.S !== undefined) {
+      if (depthsMm.N + depthsMm.S > height + 0.5) {
+        return { error: "Top + Bottom curve depths cannot exceed the overall room length." };
+      }
+      if (depthsMm.N + depthsMm.S > height) {
+        depthsMm.S = Math.max(0, height - depthsMm.N);
+      }
+    }
+    if (depthsMm.W !== undefined && depthsMm.E !== undefined) {
+      if (depthsMm.W + depthsMm.E > width + 0.5) {
+        return { error: "Left + Right curve depths cannot exceed the overall room width." };
+      }
+      if (depthsMm.W + depthsMm.E > width) {
+        depthsMm.E = Math.max(0, width - depthsMm.W);
+      }
+    }
+
     return {
       room: {
         width,
         height,
         notch: null,
-        curve: { sides: rawSides, depth: Math.min(depth, limit) },
+        curve: { depths: depthsMm },
       },
     };
   }

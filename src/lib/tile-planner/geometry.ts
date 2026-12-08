@@ -1,4 +1,4 @@
-import type { CurveSide, Point, Rect, RoomMm } from "./types";
+import type { CurveDepths, CurveSide, Point, Rect, RoomMm } from "./types";
 
 const CURVE_ARC_SEGMENTS = 64;
 const EPSILON = 1e-6;
@@ -14,58 +14,76 @@ interface CurveArcParams {
   arcBandRect: Rect;
 }
 
-export function maxCurveDepth(width: number, height: number, sides: CurveSide[]): number {
-  if (
-    sides.length === 0 ||
-    !Number.isFinite(width) ||
-    !Number.isFinite(height) ||
-    width <= 0 ||
-    height <= 0
-  ) {
+export function maxSideCurveDepth(
+  width: number,
+  height: number,
+  side: CurveSide,
+  depths: CurveDepths
+): number {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     return 0;
   }
 
-  let limit = Infinity;
-  for (const side of sides) {
-    const span = side === "N" || side === "S" ? width : height;
-    const depthLimit = side === "N" || side === "S" ? height : width;
-    limit = Math.min(limit, span / 2, depthLimit);
-  }
-  if (sides.includes("N") && sides.includes("S")) {
-    limit = Math.min(limit, height / 2);
-  }
-  if (sides.includes("E") && sides.includes("W")) {
-    limit = Math.min(limit, width / 2);
-  }
+  const span = side === "N" || side === "S" ? width : height;
+  const depthLimit = side === "N" || side === "S" ? height : width;
+  const opposite: CurveSide = side === "N" ? "S" : side === "S" ? "N" : side === "E" ? "W" : "E";
+  const oppVal = depths[opposite];
+  const oppDepth = oppVal !== undefined && Number.isFinite(oppVal) && oppVal > 0 ? oppVal : 0;
 
-  return Number.isFinite(limit) ? Math.max(0, limit) : 0;
+  return Math.max(0, Math.min(span / 2, depthLimit - oppDepth));
 }
 
 function curveArcsParams(room: RoomMm): CurveArcParams[] {
-  if (!room.curve || room.curve.sides.length === 0 || room.curve.depth <= 0) return [];
-  const sides = Array.from(new Set(room.curve.sides));
-  const limit = maxCurveDepth(room.width, room.height, sides);
-  const d = Math.min(room.curve.depth, limit);
-  if (d <= 0) return [];
-
+  if (!room.curve) return [];
   const W = room.width;
   const H = room.height;
+  if (!Number.isFinite(W) || !Number.isFinite(H) || W <= 0 || H <= 0) return [];
 
-  return sides.map((side) => {
+  const canonical: CurveSide[] = ["N", "E", "S", "W"];
+  const clamped: Partial<Record<CurveSide, number>> = {};
+
+  for (const side of canonical) {
+    const val = room.curve.depths[side];
+    if (val === undefined || !Number.isFinite(val) || val <= 0) continue;
+    const span = side === "N" || side === "S" ? W : H;
+    const depthLimit = side === "N" || side === "S" ? H : W;
+    const d = Math.min(val, span / 2, depthLimit);
+    if (d > 0) clamped[side] = d;
+  }
+
+  if (clamped.N !== undefined && clamped.S !== undefined && clamped.N + clamped.S > H) {
+    clamped.S = Math.max(0, H - clamped.N);
+    if (clamped.S <= 0) delete clamped.S;
+  }
+  if (clamped.W !== undefined && clamped.E !== undefined && clamped.W + clamped.E > W) {
+    clamped.E = Math.max(0, W - clamped.W);
+    if (clamped.E <= 0) delete clamped.E;
+  }
+
+  const out: CurveArcParams[] = [];
+  for (const side of canonical) {
+    const d = clamped[side];
+    if (d === undefined || d <= 0) continue;
     const span = side === "N" || side === "S" ? W : H;
     const radius = (d * d + (span / 2) ** 2) / (2 * d);
 
     switch (side) {
       case "N":
-        return { side, depth: d, span, radius, cx: W / 2, cy: radius, arcBandRect: { x: 0, y: 0, w: W, h: d } };
+        out.push({ side, depth: d, span, radius, cx: W / 2, cy: radius, arcBandRect: { x: 0, y: 0, w: W, h: d } });
+        break;
       case "S":
-        return { side, depth: d, span, radius, cx: W / 2, cy: H - radius, arcBandRect: { x: 0, y: H - d, w: W, h: d } };
+        out.push({ side, depth: d, span, radius, cx: W / 2, cy: H - radius, arcBandRect: { x: 0, y: H - d, w: W, h: d } });
+        break;
       case "W":
-        return { side, depth: d, span, radius, cx: radius, cy: H / 2, arcBandRect: { x: 0, y: 0, w: d, h: H } };
+        out.push({ side, depth: d, span, radius, cx: radius, cy: H / 2, arcBandRect: { x: 0, y: 0, w: d, h: H } });
+        break;
       case "E":
-        return { side, depth: d, span, radius, cx: W - radius, cy: H / 2, arcBandRect: { x: W - d, y: 0, w: d, h: H } };
+        out.push({ side, depth: d, span, radius, cx: W - radius, cy: H / 2, arcBandRect: { x: W - d, y: 0, w: d, h: H } });
+        break;
     }
-  });
+  }
+
+  return out;
 }
 
 function hasNonOverlappingCurves(arcs: CurveArcParams[]): boolean {
