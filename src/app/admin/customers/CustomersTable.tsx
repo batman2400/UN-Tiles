@@ -45,14 +45,18 @@ export function CustomersTable({ initialCustomers }: { initialCustomers: AdminCu
     downloadCsv(
       `customers-export-${new Date().toISOString().slice(0, 10)}.csv`,
       ["Name", "Email", "Phone", "Role", "Joined", "Total Orders"],
-      filteredCustomers.map((c) => [
-        `${c.first_name} ${c.last_name}`.trim(),
-        c.email,
-        c.phone,
-        c.role,
-        new Date(c.created_at).toLocaleDateString(),
-        c.orderCount,
-      ])
+      filteredCustomers.map((c) => {
+        const fullName = `${c.first_name} ${c.last_name}`.trim();
+        const emailHandle = c.email ? c.email.split("@")[0] : "";
+        return [
+          fullName || emailHandle,
+          c.email,
+          c.phone,
+          c.role,
+          new Date(c.created_at).toLocaleDateString(),
+          c.orderCount,
+        ];
+      })
     );
   };
 
@@ -112,7 +116,12 @@ export function CustomersTable({ initialCustomers }: { initialCustomers: AdminCu
             )}
             {paginatedCustomers.map((customer, index) => {
               const delayClass = `motion-delay-${(index % 4) + 1}`;
-              const initials = `${customer.first_name?.[0] ?? ""}${customer.last_name?.[0] ?? ""}`.toUpperCase() || "?";
+              const fullName = `${customer.first_name} ${customer.last_name}`.trim();
+              const emailHandle = customer.email ? customer.email.split("@")[0] : "";
+              const displayName = fullName || emailHandle || "Unnamed customer";
+              const initials = fullName
+                ? `${customer.first_name?.[0] ?? ""}${customer.last_name?.[0] ?? ""}`.toUpperCase() || "?"
+                : emailHandle?.[0]?.toUpperCase() || "?";
 
               return (
                 <tr key={customer.id} className={`group bg-white border-b border-gray-100 border-l-2 border-l-transparent hover:border-l-accent hover:bg-gray-50/80 transition-all motion-fade-up ${delayClass}`}>
@@ -121,8 +130,12 @@ export function CustomersTable({ initialCustomers }: { initialCustomers: AdminCu
                       <div className="w-9 h-9 rounded-full bg-accent/10 text-accent flex items-center justify-center text-xs font-bold flex-shrink-0">
                         {initials}
                       </div>
-                      <span className="font-semibold text-sm text-gray-900 group-hover:text-accent transition-colors">
-                        {customer.first_name} {customer.last_name}
+                      <span
+                        className={`font-semibold text-sm group-hover:text-accent transition-colors ${
+                          fullName ? "text-gray-900" : "text-gray-500"
+                        }`}
+                      >
+                        {displayName}
                       </span>
                     </div>
                   </td>

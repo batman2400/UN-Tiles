@@ -13,6 +13,7 @@ import {
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/client";
 import { getSafeNextPath } from "@/lib/safeNextPath";
+import { extractNameFromMetadata } from "@/lib/authMetadata";
 
 export interface UserData {
   id?: string;
@@ -46,18 +47,14 @@ function getErrorMessage(error: unknown): string {
 }
 
 function createFallbackUser(authUser: User, fallbackEmail?: string): UserData {
-  const fullName =
-    typeof authUser.user_metadata?.full_name === "string"
-      ? authUser.user_metadata.full_name.trim()
-      : "";
-  const [metaFirst = "", ...metaRest] = fullName ? fullName.split(/\s+/) : [];
+  const { firstName, lastName, avatarUrl } = extractNameFromMetadata(authUser.user_metadata);
   return {
     id: authUser.id,
-    firstName: authUser.user_metadata?.first_name || metaFirst || "",
-    lastName: authUser.user_metadata?.last_name || metaRest.join(" ") || "",
+    firstName,
+    lastName,
     email: authUser.email ?? fallbackEmail ?? "",
     phone: "",
-    avatarUrl: authUser.user_metadata?.avatar_url || authUser.user_metadata?.picture || "",
+    avatarUrl,
   };
 }
 

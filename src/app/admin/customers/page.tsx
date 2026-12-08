@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
+import { extractNameFromMetadata } from "@/lib/authMetadata";
 import { CustomersTable, type AdminCustomer } from "./CustomersTable";
 
 export default async function AdminCustomersPage() {
@@ -35,10 +37,68 @@ export default async function AdminCustomersPage() {
     orderCounts.set(row.user_id, (orderCounts.get(row.user_id) ?? 0) + 1);
   }
 
-  const customers: AdminCustomer[] = (profilesRes.data ?? []).map((row) => ({
-    id: row.id,
+  const rows = (profilesRes.data ?? []).map((row) => ({
+    ...row,
     first_name: row.first_name ?? "",
     last_name: row.last_name ?? "",
+  }));
+
+  const missingNameRows = rows.filter(
+    (row) => !row.first_name.trim() && !row.last_name.trim()
+  );
+
+  if (missingNameRows.length > 0) {
+    try {
+      const adminClient = createAdminClient();
+      const authMetaById = new Map<string, Record<string, unknown>>();
+      const perPage = 1000;
+      for (let page = 1; page <= 10; page += 1) {
+        const { data: usersData, error: usersError } = await adminClient.auth.admin.listUsers({
+          page,
+          perPage,
+        });
+        if (usersError || !usersData?.users?.length) break;
+        for (const authUser of usersData.users) {
+          if (authUser.user_metadata) {
+            authMetaById.set(authUser.id, authUser.user_metadata);
+          }
+        }
+        if (usersData.users.length < perPage) break;
+      }
+
+      const backfills: PromiseLike<unknown>[] = [];
+      for (const row of missingNameRows) {
+        const meta = authMetaById.get(row.id);
+        if (!meta) continue;
+        const { firstName, lastName, avatarUrl } = extractNameFromMetadata(meta);
+        if (!firstName && !lastName) continue;
+
+        row.first_name = firstName;
+        row.last_name = lastName;
+        backfills.push(
+          adminClient
+            .from("profiles")
+            .update({
+              first_name: firstName,
+              last_name: lastName,
+              ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
+            })
+            .eq("id", row.id)
+        );
+      }
+
+      if (backfills.length > 0) {
+        await Promise.allSettled(backfills);
+      }
+    } catch (backfillErr) {
+      console.error("Failed to backfill OAuth names for admin customers:", backfillErr);
+    }
+  }
+
+  const customers: AdminCustomer[] = rows.map((row) => ({
+    id: row.id,
+    first_name: row.first_name,
+    last_name: row.last_name,
     email: row.email ?? "",
     phone: row.phone ?? "",
     role: row.role ?? "user",
